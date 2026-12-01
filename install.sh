@@ -237,6 +237,20 @@ EOF
   ok "Choccy Milk on its own: $BIN/choccymilk"
 fi
 
+# CrossMatcha on its own: a native Xbox Cloud player, no WII-UU menu or Chromium.
+CROSSMATCHA_JAR=""
+for c in "$HERE/CrossMatcha.jar" "$(dirname "$JAR")/CrossMatcha.jar"; do [ -f "$c" ] && { CROSSMATCHA_JAR="$c"; break; }; done
+if [ -n "$CROSSMATCHA_JAR" ]; then
+  cp "$CROSSMATCHA_JAR" "$PREFIX/CrossMatcha.jar"
+  cat > "$BIN/crossmatcha" <<EOF
+#!/usr/bin/env bash
+exec java -Xmx384m -jar "$PREFIX/CrossMatcha.jar" "\$@"
+EOF
+  chmod +x "$BIN/crossmatcha"
+  java -Djava.awt.headless=true -jar "$PREFIX/CrossMatcha.jar" --write-icon "$PREFIX/crossmatcha.png" 2>/dev/null || true
+  ok "CrossMatcha on its own: $BIN/crossmatcha"
+fi
+
 say "Creating ROM folders in $ROMS"
 for s in $SYSTEMS; do mkdir -p "$ROMS/$s"; done
 ok "Drop games into $ROMS/<system> (nes, snes, n64, gc, wii, wiiu, switch, ps1 ... ps4)"
@@ -355,6 +369,22 @@ Exec=$BIN/choccymilk %f
 Icon=$CHOCCY_ICON
 Terminal=false
 Categories=Game;Emulator;
+EOF
+    fi
+    if [ -n "$CROSSMATCHA_JAR" ]; then
+      CROSSMATCHA_ICON=wiiuu
+      if [ -f "$PREFIX/crossmatcha.png" ]; then
+        cp "$PREFIX/crossmatcha.png" "$HOME/.local/share/icons/hicolor/256x256/apps/crossmatcha.png" && CROSSMATCHA_ICON=crossmatcha
+      fi
+      cat > "$HOME/.local/share/applications/crossmatcha.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=CrossMatcha
+Comment=Native Xbox Cloud Gaming RTC player
+Exec=$BIN/crossmatcha
+Icon=$CROSSMATCHA_ICON
+Terminal=false
+Categories=Game;
 EOF
     fi
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
