@@ -138,7 +138,7 @@ jobs:
           if ! gh release view "v$VERSION" > /dev/null 2>&1; then
             node archive/client.mjs --url "$ARCHIVE_URL" --manifest build/release-feed/version.json \
               --asset "dist/WII-UU-$VERSION.zip" --asset CHANGELOG.md \
-              --asset build/ChoccyMilk.jar --asset build/WII-UU-Cleanup.jar \
+              --asset build/ChoccyMilk.jar --asset build/CrossMatcha.jar --asset build/WII-UU-Cleanup.jar \
               --asset build/WII-UU-OEM-Creator.jar --asset build/WII-UU-Reactions.jar \
               --write-manifest build/release-feed/version.json
           fi

@@ -7,8 +7,8 @@
 #   build/ChoccyMilk.jar    Choccy Milk on its own (choccy-app/, with the engine inside)
 set -euo pipefail
 cd "$(dirname "$0")"
-rm -rf build/classes build/engine build/choccy-classes build/cleanup-classes build/oem-classes build/java-rtc-resources
-mkdir -p build/classes build/engine build/choccy-classes build/cleanup-classes
+rm -rf build/classes build/engine build/choccy-classes build/cleanup-classes build/oem-classes build/java-rtc-resources build/crossmatcha-classes
+mkdir -p build/classes build/engine build/choccy-classes build/crossmatcha-classes build/cleanup-classes
 python3 tools/build-version.py
 APP_VERSION="$(python3 -c 'import json; print(json.load(open("build/version.json"))["version"])')"
 # The cleanup tool is independent of the engine and the main app.
@@ -102,3 +102,22 @@ cp build/wiiuu-build.properties build/choccy-classes/wiiuu-build.properties
 printf 'Main-Class: choccymilk.App\nEnable-Native-Access: ALL-UNNAMED\nImplementation-Version: %s\n' "$APP_VERSION" > build/manifest-choccy.txt
 jar --create --file build/ChoccyMilk.jar --manifest build/manifest-choccy.txt -C build/choccy-classes .
 echo "Built build/ChoccyMilk.jar"
+
+# CrossMatcha: standalone Xbox Cloud native RTC client, on the shared UI engine.
+find crossmatcha-app/src -name '*.java' > build/sources-crossmatcha.txt
+javac --release 17 -encoding UTF-8 -cp build/classes -d build/crossmatcha-classes @build/sources-crossmatcha.txt
+# Include the shared engine, RTC loader and Xbox backend without the full WII-UU menu.
+cp -r build/engine/. build/crossmatcha-classes/
+mkdir -p build/crossmatcha-classes/wiiuu/ui build/crossmatcha-classes/wiiuu/core build/crossmatcha-classes/xcloud
+cp build/classes/wiiuu/ui/NativeRtcBundle*.class build/classes/wiiuu/ui/NativeRtcSession*.class build/crossmatcha-classes/wiiuu/ui/
+cp build/classes/wiiuu/core/XboxCloudRuntime*.class build/crossmatcha-classes/wiiuu/core/
+# CrossMatcha deliberately excludes the main WII-UU plugin manager.
+cp build/classes/wiiuu-build.properties build/crossmatcha-classes/wiiuu-build.properties
+cp resources/xcloud/service.cjs build/crossmatcha-classes/xcloud/
+if [ -d build/classes/xcloud/java-rtc ]; then
+  mkdir -p build/crossmatcha-classes/xcloud/java-rtc
+  cp -r build/classes/xcloud/java-rtc/. build/crossmatcha-classes/xcloud/java-rtc/
+fi
+printf 'Main-Class: crossmatcha.App\nImplementation-Version: %s\n' "$APP_VERSION" > build/manifest-crossmatcha.txt
+jar --create --file build/CrossMatcha.jar --manifest build/manifest-crossmatcha.txt -C build/crossmatcha-classes .
+echo "Built build/CrossMatcha.jar"

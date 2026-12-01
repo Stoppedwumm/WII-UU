@@ -126,10 +126,10 @@ fi
 # ---------------------------------------------------------------------------- uninstall
 if [ "$UNINSTALL" = 1 ]; then
   say "Removing $APP"
-  rm -rf "$PREFIX" "$BIN/wiiuu" "$BIN/wiiuu-emulators" "$BIN/wiiuu-console" "$BIN/choccymilk" \
-         "$HOME/.local/share/applications/wiiuu.desktop" "$HOME/.local/share/applications/choccymilk.desktop" \
+  rm -rf "$PREFIX" "$BIN/wiiuu" "$BIN/wiiuu-emulators" "$BIN/wiiuu-console" "$BIN/choccymilk" "$BIN/crossmatcha" \
+         "$HOME/.local/share/applications/wiiuu.desktop" "$HOME/.local/share/applications/choccymilk.desktop" "$HOME/.local/share/applications/crossmatcha.desktop" \
          "$HOME/.local/share/icons/hicolor/256x256/apps/wiiuu.png" \
-         "$HOME/.local/share/icons/hicolor/256x256/apps/choccymilk.png" \
+         "$HOME/.local/share/icons/hicolor/256x256/apps/choccymilk.png" "$HOME/.local/share/icons/hicolor/256x256/apps/crossmatcha.png" \
          "$HOME/Applications/WII-UU.app"
   ok "Removed. Your ROMs ($ROMS) and settings ($CONF_DIR) were kept."
   EMU_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/wiiuu-emulators"
@@ -235,6 +235,20 @@ EOF
   # its own icon (a glass of chocolate milk), drawn by the app itself
   java -Djava.awt.headless=true -jar "$PREFIX/ChoccyMilk.jar" --write-icon "$PREFIX/choccymilk.png" 2>/dev/null || true
   ok "Choccy Milk on its own: $BIN/choccymilk"
+fi
+
+# CrossMatcha on its own: a native Xbox Cloud player, no WII-UU menu or Chromium.
+CROSSMATCHA_JAR=""
+for c in "$HERE/CrossMatcha.jar" "$(dirname "$JAR")/CrossMatcha.jar"; do [ -f "$c" ] && { CROSSMATCHA_JAR="$c"; break; }; done
+if [ -n "$CROSSMATCHA_JAR" ]; then
+  cp "$CROSSMATCHA_JAR" "$PREFIX/CrossMatcha.jar"
+  cat > "$BIN/crossmatcha" <<EOF
+#!/usr/bin/env bash
+exec java -Xmx384m -jar "$PREFIX/CrossMatcha.jar" "\$@"
+EOF
+  chmod +x "$BIN/crossmatcha"
+  java -Djava.awt.headless=true -jar "$PREFIX/CrossMatcha.jar" --write-icon "$PREFIX/crossmatcha.png" 2>/dev/null || true
+  ok "CrossMatcha on its own: $BIN/crossmatcha"
 fi
 
 say "Creating ROM folders in $ROMS"
@@ -355,6 +369,22 @@ Exec=$BIN/choccymilk %f
 Icon=$CHOCCY_ICON
 Terminal=false
 Categories=Game;Emulator;
+EOF
+    fi
+    if [ -n "$CROSSMATCHA_JAR" ]; then
+      CROSSMATCHA_ICON=wiiuu
+      if [ -f "$PREFIX/crossmatcha.png" ]; then
+        cp "$PREFIX/crossmatcha.png" "$HOME/.local/share/icons/hicolor/256x256/apps/crossmatcha.png" && CROSSMATCHA_ICON=crossmatcha
+      fi
+      cat > "$HOME/.local/share/applications/crossmatcha.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=CrossMatcha
+Comment=Native Xbox Cloud Gaming RTC player
+Exec=$BIN/crossmatcha
+Icon=$CROSSMATCHA_ICON
+Terminal=false
+Categories=Game;
 EOF
     fi
     command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true

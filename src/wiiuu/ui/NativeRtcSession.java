@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /** Keeps one native library classloader per JVM. Reloading JNI under another
  * classloader can fail or crash, so updating the optional module needs a restart. */
-final class NativeRtcSession implements AutoCloseable {
+public final class NativeRtcSession implements AutoCloseable {
     private static URLClassLoader loader;
     private static Path loadedRoot;
     private static CompletableFuture<Void> active;
@@ -22,7 +22,7 @@ final class NativeRtcSession implements AutoCloseable {
     private NativeRtcSession(Runnable stop,CompletableFuture<Void> finished){
         this.stop=stop;this.finished=finished;
     }
-    static synchronized NativeRtcSession open(Path root,int port,String secret,String title,boolean audio,
+    public static synchronized NativeRtcSession open(Path root,int port,String secret,String title,boolean audio,
             Supplier<List<Map<String,Object>>> frames,Supplier<javax.swing.JComponent> loadingFactory)throws IOException {
         if(active!=null&&!active.isDone())throw new IOException("Another Java RTC session is still stopping");
         root=root.toAbsolutePath().normalize();
@@ -55,6 +55,6 @@ final class NativeRtcSession implements AutoCloseable {
             throw new IOException("Cannot load Java RTC runtime; rebuild it and restart WII-UU",e);
         }
     }
-    CompletableFuture<Void> finished(){return finished;}
+    public CompletableFuture<Void> finished(){return finished;}
     public void close(){stop.run();}
 }

@@ -116,6 +116,70 @@ public final class XboxCloudRuntime {
             return false;
         }
     }
+    /** Native-only installation, shared with the full player but without Chromium. */
+    public static boolean nativeReady(Config config) {
+        return Files.isRegularFile(home(config).resolve("service.cjs"))
+                && Files.isRegularFile(home(config).resolve("node_modules/xal-node/package.json"));
+    }
+
+    public static void installNative(Config config, Consumer<String> notify) {
+        if (!BUSY.compareAndSet(false, true)) {
+            notify.accept("An Xbox runtime installation is already running.");
+            return;
+        }
+        Thread worker = new Thread(() -> {
+            try {
+                installNativeNow(config, notify);
+                notify.accept("CrossMatcha backend installed and ready.");
+            } catch (Exception error) {
+                notify.accept("CrossMatcha backend installation failed: " + error.getMessage());
+            } finally {
+                BUSY.set(false);
+            }
+        }, "crossmatcha-runtime-install");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    static void installNativeNow(Config config, Consumer<String> notify) throws Exception {
+        Path root = Files.createDirectories(home(config));
+        notify.accept("Installing CrossMatcha's Microsoft sign-in and Xbox session service...");
+        String npm = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+                ? "npm.cmd" : "npm";
+        run(List.of(npm, "install", "--prefix", root.toString(),
+                "--no-save", "--no-fund", "--no-audit", "--ignore-scripts",
+                "--", "xal-node@1.1.6-beta2"), 600, root.resolve("install-native.log"));
+        // Unlike the Chromium runtime, the native path only needs the signaling script.
+        try (InputStream input = XboxCloudRuntime.class.getResourceAsStream("/xcloud/service.cjs")) {
+            if (input == null) throw new IOException("Missing bundled Xbox service");
+            Path target = root.resolve("service.cjs");
+            Path temporary = Files.createTempFile(root, ".crossmatcha-", ".cjs");
+            try {
+                Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    /** Update just the shared session service; no browser bundle is needed. */
+    public static void syncNativeService(Config config) throws IOException {
+        Path root = Files.createDirectories(home(config));
+        byte[] source;
+        try (InputStream input = XboxCloudRuntime.class.getResourceAsStream("/xcloud/service.cjs")) {
+            if (input == null) throw new IOException("Missing bundled Xbox service");
+            source = input.readAllBytes();
+        }
+        Path target = root.resolve("service.cjs");
+        if (Files.isRegularFile(target) && Arrays.equals(Files.readAllBytes(target), source)) return;
+        Path temporary = Files.createTempFile(root, ".crossmatcha-", ".cjs");
+        try {
+            Files.write(temporary, source);
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(temporary); }
+    }
+
     /**
      * Refresh the small bundled backend on WII-UU updates without reinstalling
      * npm packages or downloading a several-hundred-megabyte Chromium build.
