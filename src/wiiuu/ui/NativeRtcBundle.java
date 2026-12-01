@@ -8,7 +8,7 @@ import java.util.*;
 import java.net.URL;
 
 /** Extracts only the selected platform's immutable, bundled runtime. */
-final class NativeRtcBundle {
+public final class NativeRtcBundle {
     private static final String PREFIX="/xcloud/java-rtc/";
     private static final String VERSION="1.0.1";
     private record Entry(String platform,String hash,String name) {}
@@ -40,9 +40,9 @@ final class NativeRtcBundle {
         }catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}
     }
 
-    static boolean present(){return NativeRtcBundle.class.getResource(PREFIX+"index.txt")!=null;}
+    public static boolean present(){return NativeRtcBundle.class.getResource(PREFIX+"index.txt")!=null;}
 
-    static List<URL> extract(Path root)throws IOException{
+    public static List<URL> extract(Path root)throws IOException{
         String platform=platform(System.getProperty("os.name",""),System.getProperty("os.arch",""));
         byte[] index;
         try(InputStream in=NativeRtcBundle.class.getResourceAsStream(PREFIX+"index.txt")){
