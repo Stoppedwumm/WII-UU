@@ -32,6 +32,8 @@ $StartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "WII-UU.lnk"
 $DesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "WII-UU.lnk"
 $ChoccyStartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "Choccy Milk.lnk"
 $ChoccyDesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Choccy Milk.lnk"
+$CrossMatchaStartMenu = Join-Path ([Environment]::GetFolderPath("Programs")) "CrossMatcha.lnk"
+$CrossMatchaDesktopLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "CrossMatcha.lnk"
 $Systems = "nes snes gb n64 gba gc nds wii 3ds wiiu switch sms genesis saturn dc ps1 ps2 psp ps3 ps4".Split(" ")
 
 function Say($m) { Write-Host "==> $m" -ForegroundColor Cyan }
@@ -46,7 +48,10 @@ function Get-CleanupJar {
 }
 
 function Optimize-Space {
-    $cleaner = Get-CleanupJar
+    $crossMatchaJar = @((Join-Path $Here "CrossMatcha.jar"), (Join-Path $Here "build\\CrossMatcha.jar")) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($crossMatchaJar) { Copy-Item -LiteralPath $crossMatchaJar -Destination (Join-Path $Prefix "CrossMatcha.jar") -Force }
+$cleaner = Get-CleanupJar
     if (-not $cleaner -and $Bootstrap) {
         # The web bootstrap directory is removed by get.ps1 after this process exits.
         $cleaner = Join-Path $Here 'WII-UU-Cleanup.jar'
@@ -220,6 +225,26 @@ if (Test-Path -LiteralPath $choccyPng -PathType Leaf) {
     }
 }
 
+# CrossMatcha generates its own icon using the same Swing UI palette.
+if ($crossMatchaJar) {
+    $cmPng = Join-Path $Prefix "CrossMatcha.png"
+    $cmIco = Join-Path $Prefix "CrossMatcha.ico"
+    & java -jar (Join-Path $Prefix "CrossMatcha.jar") --write-icon $cmPng 2>&1 | Out-Null
+    if (Test-Path -LiteralPath $cmPng -PathType Leaf) {
+        $bytes = [IO.File]::ReadAllBytes($cmPng)
+        $mem = New-Object IO.MemoryStream
+        $writer = New-Object IO.BinaryWriter($mem)
+        try {
+            $writer.Write([uint16]0); $writer.Write([uint16]1); $writer.Write([uint16]1)
+            $writer.Write([byte]0); $writer.Write([byte]0); $writer.Write([byte]0); $writer.Write([byte]0)
+            $writer.Write([uint16]1); $writer.Write([uint16]32)
+            $writer.Write([uint32]$bytes.Length); $writer.Write([uint32]22)
+            $writer.Write($bytes); $writer.Flush()
+            [IO.File]::WriteAllBytes($cmIco, $mem.ToArray())
+        } finally { $writer.Dispose(); $mem.Dispose() }
+    }
+}
+
 # ---------------------------------------------------------------- shortcuts
 $shell = New-Object -ComObject WScript.Shell
 foreach ($lnkPath in @($StartMenu, $DesktopLnk)) {
@@ -245,7 +270,18 @@ foreach ($lnkPath in @($ChoccyStartMenu, $ChoccyDesktopLnk)) {
     }
     $lnk.Save()
 }
-Ok "WII-UU and Choccy Milk shortcuts on the Start menu and Desktop"
+if ($crossMatchaJar) {
+    foreach ($lnkPath in @($CrossMatchaStartMenu, $CrossMatchaDesktopLnk)) {
+        $lnk = $shell.CreateShortcut($lnkPath)
+        $lnk.TargetPath = $javaw
+        $lnk.Arguments = "-jar `"$Prefix\\CrossMatcha.jar`""
+        $lnk.WorkingDirectory = $Prefix
+        $lnk.Description = "CrossMatcha native Xbox Cloud player"
+        if (Test-Path -LiteralPath $cmIco -PathType Leaf) { $lnk.IconLocation = "$cmIco,0" }
+        $lnk.Save()
+    }
+}
+Ok "WII-UU, Choccy Milk and CrossMatcha shortcuts on the Start menu and Desktop"
 
 # ---------------------------------------------------------------- GamePad screen speed
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
