@@ -111,6 +111,9 @@ cp -r build/engine/. build/crossmatcha-classes/
 mkdir -p build/crossmatcha-classes/wiiuu/ui build/crossmatcha-classes/wiiuu/core build/crossmatcha-classes/xcloud
 cp build/classes/wiiuu/ui/NativeRtcBundle*.class build/classes/wiiuu/ui/NativeRtcSession*.class build/crossmatcha-classes/wiiuu/ui/
 cp build/classes/wiiuu/core/XboxCloudRuntime*.class build/crossmatcha-classes/wiiuu/core/
+# The native runtime also uses the shared PluginStore guard; package its class and dependencies.
+cp build/classes/wiiuu/core/PluginStore*.class build/crossmatcha-classes/wiiuu/core/
+cp build/classes/wiiuu-build.properties build/crossmatcha-classes/wiiuu-build.properties
 cp resources/xcloud/service.cjs build/crossmatcha-classes/xcloud/
 if [ -d build/classes/xcloud/java-rtc ]; then
   mkdir -p build/crossmatcha-classes/xcloud/java-rtc
