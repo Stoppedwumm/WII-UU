@@ -142,8 +142,6 @@ public final class XboxCloudRuntime {
     }
 
     static void installNativeNow(Config config, Consumer<String> notify) throws Exception {
-        if (PluginStore.externalRunning(config))
-            throw new IOException("Close the Xbox Cloud player before updating its backend");
         Path root = Files.createDirectories(home(config));
         notify.accept("Installing CrossMatcha's Microsoft sign-in and Xbox session service...");
         String npm = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
