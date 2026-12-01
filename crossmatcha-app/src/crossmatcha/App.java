@@ -233,7 +233,7 @@ public final class App implements AutoCloseable {
         updateControls();
     }
     private boolean keyInput(KeyEvent event) {
-        if(closed || session==null || !window.isActive() && !isStreamWindow(event))return false;
+        if(closed || session==null || (!window.isActive() && !isStreamWindow(event)))return false;
         String button=switch(event.getKeyCode()) {
             case KeyEvent.VK_UP -> "DPadUp";
             case KeyEvent.VK_DOWN -> "DPadDown";
@@ -255,8 +255,9 @@ public final class App implements AutoCloseable {
         return true;
     }
     private boolean isStreamWindow(KeyEvent event){
-        return event.getComponent()!=null && SwingUtilities.getWindowAncestor(event.getComponent())!=null
-                && SwingUtilities.getWindowAncestor(event.getComponent()).getTitle().startsWith("WII-UU Xbox Cloud Player");
+        if(event.getComponent()==null)return false;
+        Window owner=SwingUtilities.getWindowAncestor(event.getComponent());
+        return owner instanceof JFrame frame && frame.getTitle().startsWith("WII-UU Xbox Cloud Player");
     }
     /** Keyboard controller frames for the native RTC data channel. */
     private List<Map<String,Object>> controllerFrames(){
