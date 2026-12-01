@@ -1,0 +1,319 @@
+package crossmatcha;
+
+import wiiuu.core.Config;
+import wiiuu.core.MiniJson;
+import wiiuu.core.XboxCloudRuntime;
+import wiiuu.ui.NativeRtcSession;
+import wiiuu.ui.Ui;
+import wiiuu.ui.UiTheme;
+
+import javax.imageio.ImageIO;
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+/** CrossMatcha: standalone Xbox Cloud Gaming app using the shared WII-UU UI library and RTC player. */
+public final class App implements AutoCloseable {
+    private record Game(String id,String name) {
+        @Override public String toString(){return name;}
+    }
+    private final Config config=new Config(Config.defaultHome());
+    private final Ui ui=new Ui(UiTheme.dark());
+    private final JFrame window=new JFrame("CrossMatcha");
+    private final JLabel status=ui.mutedLabel("Checking native Xbox backend...");
+    private final JLabel pairing=ui.label("Sign in to browse Xbox Cloud Gaming.");
+    private final DefaultListModel<Game> games=new DefaultListModel<>();
+    private final JList<Game> list=new JList<>(games);
+    private final JButton install=ui.button("Install native backend");
+    private final JButton login=ui.primaryButton("Sign in with Microsoft");
+    private final JButton refresh=ui.button("Refresh games");
+    private final JButton play=ui.primaryButton("Play selected");
+    private final JButton stop=ui.button("Stop stream");
+    private final JButton logout=ui.button("Sign out");
+    private final JCheckBox audio=ui.checkBox("Enable audio",true);
+    private volatile Backend backend;
+    private volatile NativeRtcSession session;
+    private volatile boolean closed;
+    private volatile boolean busy;
+    private final javax.swing.Timer authTimer;
+    private final ScheduledExecutorService keys=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"crossmatcha-input");t.setDaemon(true);return t;});
+    private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
+    private String loginCode="";
+
+    private App() {
+        window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        window.addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){close();}});
+        window.setMinimumSize(new Dimension(690,490));
+        JPanel root=ui.page(new BorderLayout(16,16));
+        root.setBorder(BorderFactory.createEmptyBorder(24,28,24,28));
+        JPanel header=ui.column(5,ui.heading("CrossMatcha"),
+                ui.mutedLabel("Native Xbox Cloud Gaming  |  Powered by the WII-UU UI library"));
+        root.add(header,BorderLayout.NORTH);
+        JPanel center=ui.card(new BorderLayout(10,10));
+        JPanel loginRow=ui.column(10,pairing,ui.row(login,install,logout));
+        center.add(loginRow,BorderLayout.NORTH);
+        list.setFont(ui.theme().font(Font.PLAIN,16));
+        list.setBackground(ui.theme().colour("card"));
+        list.setForeground(ui.theme().colour("text"));
+        list.setSelectionBackground(ui.theme().colour("accent"));
+        list.setSelectionForeground(ui.theme().onAccent());
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        center.add(ui.scrollPane(list),BorderLayout.CENTER);
+        root.add(center,BorderLayout.CENTER);
+        JPanel footer=ui.column(10,ui.row(refresh,play,stop,audio),status);
+        root.add(footer,BorderLayout.SOUTH);
+        install.addActionListener(e->install());
+        login.addActionListener(e->authenticate());
+        refresh.addActionListener(e->loadGames());
+        play.addActionListener(e->play());
+        stop.addActionListener(e->stopStream());
+        logout.addActionListener(e->logout());
+        list.addListSelectionListener(e->updateControls());
+        list.addMouseListener(new java.awt.event.MouseAdapter(){
+            @Override public void mouseClicked(java.awt.event.MouseEvent e){if(e.getClickCount()==2)play();}
+        });
+        window.setContentPane(root);
+        window.setSize(920,650);
+        window.setLocationRelativeTo(null);
+        window.setIconImage(icon());
+        authTimer=new javax.swing.Timer(3000,e->pollLogin());
+        keys.scheduleAtFixedRate(()->{},0,100,TimeUnit.MILLISECONDS);
+        updateControls();
+    }
+
+    private static BufferedImage icon(){
+        BufferedImage image=new BufferedImage(256,256,BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g=image.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(new Color(0x102A2B));g.fillRoundRect(5,5,246,246,64,64);
+            g.setColor(new Color(0x69DEC0));g.fillRoundRect(46,45,164,166,35,35);
+            g.setColor(new Color(0x102A2B));g.fillOval(72,73,112,112);
+            g.setColor(new Color(0xDBFFF6));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
+            g.drawString("C",103,153);
+        }finally{g.dispose();}
+        return image;
+    }
+    private void updateControls(){
+        boolean ready=backend!=null&&!busy&&!closed;
+        boolean playing=session!=null;
+        install.setEnabled(!busy&&!playing&&!closed);
+        login.setEnabled(ready&&!playing);
+        refresh.setEnabled(ready&&!playing);
+        logout.setEnabled(ready&&!playing);
+        play.setEnabled(ready&&!playing&&list.getSelectedValue()!=null);
+        stop.setEnabled(playing);
+    }
+    private void message(String text){
+        SwingUtilities.invokeLater(()->{if(!closed){status.setText(text);updateControls();}});
+    }
+    private void install(){
+        if(busy||session!=null)return;
+        busy=true;updateControls();
+        XboxCloudRuntime.installNative(config,text->SwingUtilities.invokeLater(()->{
+            if(closed)return;
+            status.setText(text);
+            if(!XboxCloudRuntime.installing()){
+                busy=false;
+                if(XboxCloudRuntime.nativeReady(config))connect();
+            }
+            updateControls();
+        }));
+    }
+    private void connect(){
+        if(backend!=null||closed||busy)return;
+        if(!XboxCloudRuntime.nativeReady(config)){
+            message("Install the native backend first. Node.js and npm must be on PATH.");
+            return;
+        }
+        busy=true;updateControls();
+        Thread thread=new Thread(()->{
+            try{
+                XboxCloudRuntime.syncNativeService(config);
+                Backend next=new Backend(XboxCloudRuntime.home(config),
+                        Files.createDirectories(config.userHome().resolve("xcloud")),this::event);
+                SwingUtilities.invokeLater(()->{
+                    busy=false;
+                    if(closed){next.close();return;}
+                    backend=next;
+                    message("Xbox backend ready. Sign in to browse games.");
+                    call("signedIn",data->{
+                        if(Boolean.TRUE.equals(data.get("signedIn"))){pairing.setText("Signed in");loadGames();}
+                    });
+                });
+            }catch(Exception error){SwingUtilities.invokeLater(()->{busy=false;message("Backend unavailable: "+error.getMessage());});}
+        },"crossmatcha-connect");
+        thread.setDaemon(true);thread.start();
+    }
+    private void event(Map<String,Object> msg){
+        SwingUtilities.invokeLater(()->{
+            if(closed)return;
+            String name=MiniJson.string(msg.get("event"));
+            if("code".equals(name)){
+                loginCode=MiniJson.string(msg.get("code"));
+                if(loginCode==null||loginCode.isBlank()){message("Microsoft did not return a sign-in code.");return;}
+                pairing.setText("Open https://www.microsoft.com/link and enter: "+loginCode);
+                authTimer.start();
+            }else if("signedIn".equals(name)){authTimer.stop();loginCode="";pairing.setText("Signed in");loadGames();}
+            else if("authError".equals(name)){authTimer.stop();message("Microsoft authentication failed: "+msg.get("message"));}
+            else if("ended".equals(name)){backend=null;authTimer.stop();message("Xbox service exited. Restart CrossMatcha to reconnect.");}
+            else if("streamEnded".equals(name)){stopStream();}
+        });
+    }
+    private void call(String command,Consumer<Map<String,Object>> done){
+        Backend target=backend;
+        if(target==null){message("Xbox backend is not running.");return;}
+        target.call(command).whenComplete((result,error)->SwingUtilities.invokeLater(()->{
+            if(closed)return;
+            if(error!=null)message(command+" failed: "+error.getMessage());
+            else done.accept(result);
+        }));
+    }
+    private void pollLogin(){
+        Backend target=backend;
+        if(target==null){authTimer.stop();return;}
+        call("signedIn",value->{
+            if(Boolean.TRUE.equals(value.get("signedIn"))){authTimer.stop();pairing.setText("Signed in");loadGames();}
+        });
+    }
+    private void authenticate(){call("auth",value->message("Waiting for Microsoft device authorization..."));}
+    private void loadGames(){
+        if(session!=null)return;
+        message("Loading cloud game catalog...");
+        call("games",value->{
+            List<Game> entries=new ArrayList<>();
+            for(Object item:MiniJson.array(value.get("games"))){
+                Map<String,Object> row=MiniJson.object(item);
+                String id=MiniJson.string(row.get("id")),name=MiniJson.string(row.get("name"));
+                if(id!=null&&!id.isBlank()&&name!=null&&!name.isBlank())entries.add(new Game(id,name));
+            }
+            entries.sort(Comparator.comparing(Game::name,String.CASE_INSENSITIVE_ORDER));
+            games.clear();for(Game entry:entries)games.addElement(entry);
+            message(entries.size()+" playable Xbox Cloud titles.");
+        });
+    }
+    private void logout(){stopStream();call("logout",data->{games.clear();loginCode="";pairing.setText("Signed out");message("Signed out of Microsoft.");});}
+    private void play(){
+        if(session!=null||backend==null||list.getSelectedValue()==null)return;
+        Game game=list.getSelectedValue();
+        try{
+            Backend target=backend;
+            NativeRtcSession started=NativeRtcSession.open(XboxCloudRuntime.home(config).resolve("java-rtc"),
+                    target.port,target.secret,game.id(),audio.isSelected(),this::controllerFrames,
+                    ()->{
+                        JPanel panel=ui.page(new GridBagLayout());
+                        JLabel label=ui.heading("CrossMatcha | Preparing native stream");
+                        panel.add(label);return panel;
+                    });
+            session=started;
+            message("Launching "+game.name()+" with native RTC...");
+            started.finished().whenComplete((ignored,error)->SwingUtilities.invokeLater(()->{
+                if(session!=started)return;
+                session=null;
+                message(error==null?"Stream closed.":"Stream failed: "+error.getMessage());
+                updateControls();
+            }));
+        }catch(Exception error){message("Native RTC unavailable: "+error.getMessage());}
+        updateControls();
+    }
+    /** Keyboard fallback while streaming; physical controller input can be added by a platform adapter. */
+    private List<Map<String,Object>> controllerFrames(){
+        Map<String,Object> frame=new java.util.LinkedHashMap<>();
+        frame.put("GamepadIndex",0);
+        for(String key:List.of("Nexus","Menu","View","A","B","X","Y","DPadUp","DPadDown","DPadLeft","DPadRight","LeftShoulder","RightShoulder","LeftThumb","RightThumb","LeftTrigger","RightTrigger",
+                "LeftThumbXAxis","LeftThumbYAxis","RightThumbXAxis","RightThumbYAxis"))frame.put(key,buttons.getOrDefault(key,0.0));
+        return List.of(frame);
+    }
+    private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
+    public void close(){
+        if(closed)return;
+        closed=true;authTimer.stop();stopStream();keys.shutdownNow();
+        Backend target=backend;
+        if(target!=null){
+            NativeRtcSession current=session;
+            if(current!=null)current.finished().whenComplete((ignored,error)->target.close());
+            else target.close();
+        }
+        window.dispose();
+    }
+    public static void main(String[] args)throws Exception{
+        if(args.length==2&&args[0].equals("--write-icon")){
+            ImageIO.write(icon(),"png",Path.of(args[1]).toFile());return;
+        }
+        if(args.length!=0){System.err.println("Usage: java -jar CrossMatcha.jar [--write-icon FILE]");return;}
+        SwingUtilities.invokeLater(()->{
+            App app=new App();app.window.setVisible(true);app.connect();
+        });
+    }
+    private static final class Backend implements AutoCloseable {
+        private final Process process;
+        private final BufferedWriter writer;
+        private final AtomicInteger seq=new AtomicInteger();
+        private final ConcurrentHashMap<Integer,CompletableFuture<Map<String,Object>>> pending=new ConcurrentHashMap<>();
+        private final Consumer<Map<String,Object>> events;
+        private volatile int port;
+        private volatile String secret;
+        private final CompletableFuture<Void> ready=new CompletableFuture<>();
+        Backend(Path root,Path user,Consumer<Map<String,Object>> events)throws Exception{
+            this.events=events;
+            process=new ProcessBuilder("node",root.resolve("service.cjs").toString(),root.toString(),user.toString())
+                    .directory(root.toFile()).redirectError(ProcessBuilder.Redirect.appendTo(root.resolve("backend.log").toFile())).start();
+            writer=new BufferedWriter(new OutputStreamWriter(process.getOutputStream(),StandardCharsets.UTF_8));
+            Thread reader=new Thread(this::read,"crossmatcha-backend-reader");reader.setDaemon(true);reader.start();
+            try{ready.get(15,TimeUnit.SECONDS);}catch(Exception e){close();throw new IOException("Backend handshake failed, see backend.log",e);}
+        }
+        private void read(){
+            try(BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream(),StandardCharsets.UTF_8))){
+                String line;
+                while((line=reader.readLine())!=null){
+                    Map<String,Object> msg;
+                    try{msg=MiniJson.object(MiniJson.parse(line));}catch(RuntimeException ignored){continue;}
+                    if("ready".equals(msg.get("event"))){
+                        Double n=MiniJson.number(msg.get("port"));
+                        port=n==null?0:n.intValue();secret=MiniJson.string(msg.get("secret"));
+                        if(port>0&&secret!=null&&secret.matches("[a-f0-9]{64}"))ready.complete(null);
+                        else ready.completeExceptionally(new IOException("Invalid backend handshake"));
+                    }else{
+                        Double id=MiniJson.number(msg.get("id"));
+                        if(id!=null){
+                            CompletableFuture<Map<String,Object>> f=pending.remove(id.intValue());
+                            if(f!=null){
+                                if(Boolean.TRUE.equals(msg.get("ok")))f.complete(MiniJson.object(msg.get("result")));
+                                else f.completeExceptionally(new IOException(String.valueOf(msg.getOrDefault("error","Xbox request failed"))));
+                            }
+                        }else events.accept(msg);
+                    }
+                }
+            }catch(IOException ignored){}
+            finally{
+                ready.completeExceptionally(new IOException("Backend exited"));
+                pending.forEach((id,f)->f.completeExceptionally(new IOException("Backend exited")));
+                pending.clear();events.accept(Map.of("event","ended"));
+            }
+        }
+        synchronized CompletableFuture<Map<String,Object>> call(String command){
+            CompletableFuture<Map<String,Object>> f=new CompletableFuture<>();
+            if(!List.of("auth","games","signedIn","logout","stop").contains(command)){
+                f.completeExceptionally(new IllegalArgumentException("Invalid backend command"));return f;
+            }
+            int id=seq.incrementAndGet();pending.put(id,f);
+            try{writer.write("{\"id\":"+id+",\"cmd\":\""+command+"\"}\n");writer.flush();}
+            catch(IOException e){pending.remove(id);f.completeExceptionally(e);}
+            return f.orTimeout(75,TimeUnit.SECONDS);
+        }
+        public void close(){process.destroy();if(process.isAlive())process.destroyForcibly();}
+    }
+}
