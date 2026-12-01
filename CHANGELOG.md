@@ -1,11 +1,11 @@
-## CrossMatcha (unreleased)
-- Add CrossMatcha as a standalone Java-native Xbox Cloud Gaming app with shared WII-UU UI library, native RTC runtime, its own JAR, site page and launcher.
-- Allow native-only Xbox backend installation without downloading Chromium.
-
 # Changelog
 
 What changed in each WII-UU release, newest first. WII-UU shows these notes after an update,
 in Settings > General > What's new, and before installing an update.
+
+## 2.2.3 (2026-12-01)
+- Add CrossMatcha as a standalone Java-native Xbox Cloud Gaming app with shared WII-UU UI library, native RTC runtime, its own JAR, site page and launcher.
+- Allow native-only Xbox backend installation without downloading Chromium.
 
 ## 2.2.2 (2026-11-17)
 - Improve native RTC performance
