@@ -9,7 +9,7 @@ import { Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.(0|[1-9]\d*)(?:\.([1-9]\d*))?)?$/;
-const EXTRA = ['CHANGELOG.md', 'ChoccyMilk.jar', 'WII-UU-Cleanup.jar', 'WII-UU-OEM-Creator.jar', 'WII-UU-Reactions.jar'];
+const EXTRA = ['CHANGELOG.md', 'ChoccyMilk.jar', 'CrossMatcha.jar', 'WII-UU-Cleanup.jar', 'WII-UU-OEM-Creator.jar', 'WII-UU-Reactions.jar'];
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const fail = (status, message) => { throw new HttpError(status, message); };
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

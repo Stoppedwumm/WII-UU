@@ -102,3 +102,18 @@ test('concurrent conflicting uploads cannot overwrite each other', async t => {
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
   assert.equal((await request('/beta/version.json')).status, 404);
 });
+
+test('CrossMatcha is published and downloadable as a standalone asset', async t => {
+  const { request } = await fixture(t);
+  const version = '3.0.1';
+  const prefix = '/api/releases/' + version;
+  const jar = Buffer.from('CrossMatcha jar contents');
+  assert.equal((await request(prefix + '/CrossMatcha.jar', 'PUT', jar)).status, 200);
+  assert.equal((await request(prefix + '/Unknown.jar', 'PUT', jar)).status, 400);
+  await release(request, version);
+  const response = await request('/releases/' + version + '/CrossMatcha.jar');
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), jar);
+  const list = await (await request('/api/releases')).json();
+  assert.equal(list.releases[0].assets['CrossMatcha.jar'].sha256, hash(jar));
+});
