@@ -49,7 +49,6 @@ public final class App implements AutoCloseable {
     private volatile boolean closed;
     private volatile boolean busy;
     private final javax.swing.Timer authTimer;
-    private final ScheduledExecutorService keys=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"crossmatcha-input");t.setDaemon(true);return t;});
     private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
     private String loginCode="";
 
@@ -90,7 +89,6 @@ public final class App implements AutoCloseable {
         window.setLocationRelativeTo(null);
         window.setIconImage(icon());
         authTimer=new javax.swing.Timer(3000,e->pollLogin());
-        keys.scheduleAtFixedRate(()->{},0,100,TimeUnit.MILLISECONDS);
         updateControls();
     }
 
@@ -240,7 +238,7 @@ public final class App implements AutoCloseable {
     private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
     public void close(){
         if(closed)return;
-        closed=true;authTimer.stop();stopStream();keys.shutdownNow();
+        closed=true;authTimer.stop();stopStream();
         Backend target=backend;
         if(target!=null){
             NativeRtcSession current=session;
