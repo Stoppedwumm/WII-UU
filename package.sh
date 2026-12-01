@@ -16,7 +16,7 @@ CHANNEL="$(python3 -c 'import json; print(json.load(open("build/version.json"))[
 NAME="WII-UU-$VERSION"
 rm -rf "dist/$NAME" "dist/$NAME.zip"
 mkdir -p "dist/$NAME"
-cp build/wiiuu.jar build/ChoccyMilk.jar build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar install.sh emulators.sh install.ps1 install.bat README.md CHANGELOG.md "dist/$NAME/"
+cp build/wiiuu.jar build/ChoccyMilk.jar build/CrossMatcha.jar build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar install.sh emulators.sh install.ps1 install.bat README.md CHANGELOG.md "dist/$NAME/"
 cp -r console "dist/$NAME/"
 chmod +x "dist/$NAME/install.sh" "dist/$NAME/emulators.sh" "dist/$NAME/console/wiiuu-console"
 (cd dist && zip -qr -X "$NAME.zip" "$NAME")
@@ -41,7 +41,7 @@ cp "dist/$NAME.zip" "$DOWNLOAD/WII-UU-latest.zip"
 # the reactions editor on its own (it runs anywhere with Java 17+ and ffmpeg)
 cp build/WII-UU-Reactions.jar "$DOWNLOAD/WII-UU-Reactions.jar"
 # Choccy Milk on its own (Java 17+; it gets the newer Java its player needs by itself)
-cp build/ChoccyMilk.jar "$DOWNLOAD/ChoccyMilk.jar"
+cp build/ChoccyMilk.jar "$DOWNLOAD/ChoccyMilk.jar"\ncp build/CrossMatcha.jar "$DOWNLOAD/CrossMatcha.jar"
 # the notes, for the website and for installed copies about to update (next to version.json)
 if [ "$CHANNEL" = stable ]; then cp CHANGELOG.md docs/changelog.md; else cp CHANGELOG.md docs/beta/changelog.md; fi
 python3 tools/write-update-manifest.py
