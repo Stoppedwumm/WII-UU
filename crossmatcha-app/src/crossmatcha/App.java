@@ -12,6 +12,9 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.event.KeyEvent;
+import java.awt.KeyEventDispatcher;
+import java.awt.KeyboardFocusManager;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +54,7 @@ public final class App implements AutoCloseable {
     private final javax.swing.Timer authTimer;
     private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
     private String loginCode="";
+    private final KeyEventDispatcher keyboard=this::keyInput;
 
     private App() {
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
@@ -88,6 +92,7 @@ public final class App implements AutoCloseable {
         window.setSize(920,650);
         window.setLocationRelativeTo(null);
         window.setIconImage(icon());
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keyboard);
         authTimer=new javax.swing.Timer(3000,e->pollLogin());
         updateControls();
     }
@@ -227,7 +232,33 @@ public final class App implements AutoCloseable {
         }catch(Exception error){message("Native RTC unavailable: "+error.getMessage());}
         updateControls();
     }
-    /** Keyboard fallback while streaming; physical controller input can be added by a platform adapter. */
+    private boolean keyInput(KeyEvent event) {
+        if(closed || session==null || !window.isActive() && !isStreamWindow(event))return false;
+        String button=switch(event.getKeyCode()) {
+            case KeyEvent.VK_UP -> "DPadUp";
+            case KeyEvent.VK_DOWN -> "DPadDown";
+            case KeyEvent.VK_LEFT -> "DPadLeft";
+            case KeyEvent.VK_RIGHT -> "DPadRight";
+            case KeyEvent.VK_Z -> "A";
+            case KeyEvent.VK_X -> "B";
+            case KeyEvent.VK_A -> "X";
+            case KeyEvent.VK_S -> "Y";
+            case KeyEvent.VK_Q -> "LeftShoulder";
+            case KeyEvent.VK_W -> "RightShoulder";
+            case KeyEvent.VK_ENTER -> "Menu";
+            case KeyEvent.VK_BACK_SPACE -> "View";
+            default -> null;
+        };
+        if(button==null)return false;
+        if(event.getID()==KeyEvent.KEY_PRESSED)buttons.put(button,1.0);
+        else if(event.getID()==KeyEvent.KEY_RELEASED)buttons.remove(button);
+        return true;
+    }
+    private boolean isStreamWindow(KeyEvent event){
+        return event.getComponent()!=null && SwingUtilities.getWindowAncestor(event.getComponent())!=null
+                && SwingUtilities.getWindowAncestor(event.getComponent()).getTitle().startsWith("WII-UU Xbox Cloud Player");
+    }
+    /** Keyboard controller frames for the native RTC data channel. */
     private List<Map<String,Object>> controllerFrames(){
         Map<String,Object> frame=new java.util.LinkedHashMap<>();
         frame.put("GamepadIndex",0);
@@ -238,7 +269,7 @@ public final class App implements AutoCloseable {
     private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
     public void close(){
         if(closed)return;
-        closed=true;authTimer.stop();stopStream();
+        closed=true;authTimer.stop();KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboard);stopStream();
         Backend target=backend;
         if(target!=null){
             NativeRtcSession current=session;
