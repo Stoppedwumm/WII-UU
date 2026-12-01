@@ -41,7 +41,8 @@ cp "dist/$NAME.zip" "$DOWNLOAD/WII-UU-latest.zip"
 # the reactions editor on its own (it runs anywhere with Java 17+ and ffmpeg)
 cp build/WII-UU-Reactions.jar "$DOWNLOAD/WII-UU-Reactions.jar"
 # Choccy Milk on its own (Java 17+; it gets the newer Java its player needs by itself)
-cp build/ChoccyMilk.jar "$DOWNLOAD/ChoccyMilk.jar"\ncp build/CrossMatcha.jar "$DOWNLOAD/CrossMatcha.jar"
+cp build/ChoccyMilk.jar "$DOWNLOAD/ChoccyMilk.jar"
+cp build/CrossMatcha.jar "$DOWNLOAD/CrossMatcha.jar"
 # the notes, for the website and for installed copies about to update (next to version.json)
 if [ "$CHANNEL" = stable ]; then cp CHANGELOG.md docs/changelog.md; else cp CHANGELOG.md docs/beta/changelog.md; fi
 python3 tools/write-update-manifest.py
