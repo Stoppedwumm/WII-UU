@@ -116,6 +116,6 @@ if [ -d build/classes/xcloud/java-rtc ]; then
   mkdir -p build/crossmatcha-classes/xcloud/java-rtc
   cp -r build/classes/xcloud/java-rtc/. build/crossmatcha-classes/xcloud/java-rtc/
 fi
-printf 'Main-Class: crossmatcha.App\\nImplementation-Version: %s\\n' "$APP_VERSION" > build/manifest-crossmatcha.txt
+printf 'Main-Class: crossmatcha.App\nImplementation-Version: %s\n' "$APP_VERSION" > build/manifest-crossmatcha.txt
 jar --create --file build/CrossMatcha.jar --manifest build/manifest-crossmatcha.txt -C build/crossmatcha-classes .
 echo "Built build/CrossMatcha.jar"
