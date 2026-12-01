@@ -48,10 +48,7 @@ function Get-CleanupJar {
 }
 
 function Optimize-Space {
-    $crossMatchaJar = @((Join-Path $Here "CrossMatcha.jar"), (Join-Path $Here "build\\CrossMatcha.jar")) |
-    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-if ($crossMatchaJar) { Copy-Item -LiteralPath $crossMatchaJar -Destination (Join-Path $Prefix "CrossMatcha.jar") -Force }
-$cleaner = Get-CleanupJar
+    $cleaner = Get-CleanupJar
     if (-not $cleaner -and $Bootstrap) {
         # The web bootstrap directory is removed by get.ps1 after this process exits.
         $cleaner = Join-Path $Here 'WII-UU-Cleanup.jar'
@@ -106,7 +103,7 @@ if (-not $Uninstall -and -not $Yes -and -not $SkipMaintenance -and -not [Console
 
 if ($Uninstall) {
     Say "Removing WII-UU"
-    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Prefix, $StartMenu, $DesktopLnk, $ChoccyStartMenu, $ChoccyDesktopLnk
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $Prefix, $StartMenu, $DesktopLnk, $ChoccyStartMenu, $ChoccyDesktopLnk, $CrossMatchaStartMenu, $CrossMatchaDesktopLnk
     Ok "Removed. Your ROMs ($Roms) and settings ($ConfDir) were kept."
     exit 0
 }
@@ -159,6 +156,10 @@ $choccyJar = @((Join-Path $Here "ChoccyMilk.jar"), (Join-Path $Here "build\Chocc
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if (-not $choccyJar) { throw "ChoccyMilk.jar not found next to install.ps1 (use the complete release zip, or build with build.sh first)." }
 Copy-Item -LiteralPath $choccyJar -Destination (Join-Path $Prefix "ChoccyMilk.jar") -Force
+$crossMatchaJar = @((Join-Path $Here "CrossMatcha.jar"), (Join-Path $Here "build\\CrossMatcha.jar")) |
+    Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if ($crossMatchaJar) { Copy-Item -LiteralPath $crossMatchaJar -Destination (Join-Path $Prefix "CrossMatcha.jar") -Force }
+
 $cleaner = Get-CleanupJar
 $installedCleaner = Join-Path $Prefix "WII-UU-Cleanup.jar"
 if ($cleaner -and $cleaner -ne $installedCleaner) {
