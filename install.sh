@@ -126,10 +126,10 @@ fi
 # ---------------------------------------------------------------------------- uninstall
 if [ "$UNINSTALL" = 1 ]; then
   say "Removing $APP"
-  rm -rf "$PREFIX" "$BIN/wiiuu" "$BIN/wiiuu-emulators" "$BIN/wiiuu-console" "$BIN/choccymilk" \
-         "$HOME/.local/share/applications/wiiuu.desktop" "$HOME/.local/share/applications/choccymilk.desktop" \
+  rm -rf "$PREFIX" "$BIN/wiiuu" "$BIN/wiiuu-emulators" "$BIN/wiiuu-console" "$BIN/choccymilk" "$BIN/crossmatcha" \
+         "$HOME/.local/share/applications/wiiuu.desktop" "$HOME/.local/share/applications/choccymilk.desktop" "$HOME/.local/share/applications/crossmatcha.desktop" \
          "$HOME/.local/share/icons/hicolor/256x256/apps/wiiuu.png" \
-         "$HOME/.local/share/icons/hicolor/256x256/apps/choccymilk.png" \
+         "$HOME/.local/share/icons/hicolor/256x256/apps/choccymilk.png" "$HOME/.local/share/icons/hicolor/256x256/apps/crossmatcha.png" \
          "$HOME/Applications/WII-UU.app"
   ok "Removed. Your ROMs ($ROMS) and settings ($CONF_DIR) were kept."
   EMU_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/wiiuu-emulators"
