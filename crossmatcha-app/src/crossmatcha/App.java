@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /** CrossMatcha: standalone Xbox Cloud Gaming app using the shared WII-UU UI library and RTC player. */
@@ -51,6 +52,7 @@ public final class App implements AutoCloseable {
     private volatile NativeRtcSession session;
     private volatile boolean closed;
     private volatile boolean busy;
+    private final AtomicBoolean installRequested=new AtomicBoolean();
     private final javax.swing.Timer authTimer;
     private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
     private String loginCode="";
@@ -125,12 +127,12 @@ public final class App implements AutoCloseable {
     }
     private void install(){
         if(busy||session!=null)return;
-        busy=true;updateControls();
+        busy=true;installRequested.set(true);updateControls();
         XboxCloudRuntime.installNative(config,text->SwingUtilities.invokeLater(()->{
             if(closed)return;
             status.setText(text);
-            if(!XboxCloudRuntime.installing()){
-                busy=false;
+            if(text.startsWith("CrossMatcha backend installed") || text.startsWith("CrossMatcha backend installation failed") || text.startsWith("An Xbox runtime installation")){
+                busy=false;installRequested.set(false);
                 if(XboxCloudRuntime.nativeReady(config))connect();
             }
             updateControls();
