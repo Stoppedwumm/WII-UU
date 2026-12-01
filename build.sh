@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf build/classes build/engine build/choccy-classes build/cleanup-classes build/oem-classes build/java-rtc-resources build/crossmatcha-classes
-mkdir -p build/classes build/engine build/choccy-classes build/cleanup-classes
+mkdir -p build/classes build/engine build/choccy-classes build/crossmatcha-classes build/cleanup-classes
 python3 tools/build-version.py
 APP_VERSION="$(python3 -c 'import json; print(json.load(open("build/version.json"))["version"])')"
 # The cleanup tool is independent of the engine and the main app.
