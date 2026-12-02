@@ -8,6 +8,7 @@ import java.security.*;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.zip.*;
 
 /** Catalog-driven native recompilation setup. No ROMs or remote shell scripts are downloaded. */
@@ -15,11 +16,13 @@ public final class RecompManager {
     public static final String CATALOG = "https://raw.githubusercontent.com/Stoppedwumm-Studios/wii-uu-recomps-list/main/index.json";
     private static final long MAX_DOWNLOAD = 2L * 1024 * 1024 * 1024;
     private static final int MAX_ROM = 64 * 1024 * 1024;
-    private static final long CACHE_AGE = 24 * 60 * 60 * 1000L;
+    private static final long CACHE_AGE = 15 * 60 * 1000L;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
-    public record Prepared(Path executable, Path directory) {}
+    public record Prepared(Path executable, Path directory, Map<String,String> environment) {}
+    public record Port(String id, String label) { @Override public String toString() { return label; } }
+    public static final class Cancelled extends IOException {}
 
     static String platform(String os, String arch) {
         os = os.toLowerCase(Locale.ROOT);
@@ -64,6 +67,9 @@ public final class RecompManager {
      * is authoritative when present: a user-supplied hash cannot make an
      * incompatible ROM revision work with a native recomp. */
     static boolean matchesRom(Map<String,Object> recipe, String sha1, String sha256) {
+        List<Object> revisions = MiniJson.array(recipe.get("roms"));
+        if (!revisions.isEmpty()) return revisions.stream().map(MiniJson::object)
+                .anyMatch(revision -> sha1.equalsIgnoreCase(String.valueOf(revision.get("sha1"))));
         String expectedSha1 = MiniJson.string(recipe.get("romSha1"));
         String expectedSha256 = MiniJson.string(recipe.get("romSha256"));
         if (expectedSha1 != null && !expectedSha1.isBlank())
@@ -112,7 +118,7 @@ public final class RecompManager {
     }
 
     private Map<String,Object> catalog(Path home) throws IOException, InterruptedException {
-        Path cache = home.resolve("catalog.json");
+        Path cache = home.resolve("catalog-v3.json");
         if (Files.isRegularFile(cache) && System.currentTimeMillis() - Files.getLastModifiedTime(cache).toMillis() < CACHE_AGE) {
             try { return parse(Files.readString(cache)); } catch (IOException ignored) {}
         }
@@ -138,7 +144,7 @@ public final class RecompManager {
     }
 
     /** Returns null for a ROM/host without a matching catalog entry. All setup occurs off the UI thread. */
-    public synchronized Prepared prepare(Game game, Path home, Consumer<String> progress) throws IOException, InterruptedException {
+    public synchronized Prepared prepare(Game game, Path home, Consumer<String> progress, Function<List<Port>, String> selector) throws IOException, InterruptedException {
         if (!candidate(game)) return null;
         String platform = platform(System.getProperty("os.name"), System.getProperty("os.arch"));
         if (platform.isEmpty()) return null;
@@ -147,15 +153,30 @@ public final class RecompManager {
         String sha1 = digest(rom, "SHA-1");
         String sha256 = digest(rom, "SHA-256");
         Map<String,Object> index = catalog(home);
-        for (Object value : MiniJson.array(index.get("games"))) {
-            Map<String,Object> recipe = MiniJson.object(value);
-            if (!game.system().id().equals(recipe.get("system")) || !matchesRom(recipe, sha1, sha256)) continue;
+        List<Map<String,Object>> recipes = compatibleRecipes(index, game.system().id(), sha1, sha256, platform);
+        if (recipes.isEmpty()) return null;
+        List<Port> choices = new ArrayList<>();
+        for (Map<String,Object> recipe : recipes) {
+            String id = str(recipe, "id");
+            String label = str(recipe, "name") + " " + str(recipe, "version");
+            String region = MiniJson.array(recipe.get("roms")).stream().map(MiniJson::object)
+                    .filter(rev -> sha1.equalsIgnoreCase(String.valueOf(rev.get("sha1"))))
+                    .map(rev -> String.valueOf(rev.get("region"))).findFirst().orElse("");
+            if (!region.isEmpty()) label += " (" + region + ")";
+            choices.add(new Port(id, label));
+        }
+        choices.add(new Port("emulator", "Regular emulator"));
+        String selected = selector.apply(List.copyOf(choices));
+        if (selected == null) throw new Cancelled();
+        if (selected.equals("emulator")) return null;
+        for (Map<String,Object> recipe : recipes) {
+            if (!selected.equals(recipe.get("id"))) continue;
             Map<String,Object> build = MiniJson.object(MiniJson.object(recipe.get("builds")).get(platform));
-            if (build.isEmpty() || !"n64recomp-portable".equals(recipe.get("setup"))) return null;
+            boolean lighthouse = "lighthouse".equals(recipe.get("setup"));
             String id = component(str(recipe, "id"));
             String version = component(str(recipe, "version"));
             Path parent = home.resolve(id);
-            Path install = parent.resolve(version + "-" + platform);
+            Path install = parent.resolve(version + "-" + platform + (lighthouse ? "-" + sha1.substring(0,12) : ""));
             Files.createDirectories(parent);
             String executableName = component(str(build, "executable"));
             Path exe = findExecutable(install, executableName, platform);
@@ -167,7 +188,8 @@ public final class RecompManager {
                     String expected = str(build, "sha256");
                     if (!expected.matches("(?i)[0-9a-f]{64}")) throw new IOException("Invalid release checksum");
                     download(str(build, "url"), archive, expected, false);
-                    extractRelease(archive, stage, str(build, "format"));
+                    if ("appimage".equals(build.get("format"))) Files.copy(archive, stage.resolve(executableName));
+                    else extractRelease(archive, stage, str(build, "format"));
                     if (findExecutable(stage, executableName, platform) == null)
                         throw new IOException("Release did not contain " + executableName);
                     if (Files.exists(install)) throw new IOException("Incomplete existing recomp installation: " + install);
@@ -183,7 +205,7 @@ public final class RecompManager {
             if (!platform.startsWith("windows") && !Files.isExecutable(exe) && !exe.toFile().setExecutable(true))
                 throw new IOException("Cannot make recomp executable");
             // Keep the game ROM, saves and mod settings local to this Wii-UU profile.
-            Files.writeString(working.resolve("portable.txt"), "");
+            if (!lighthouse) Files.writeString(working.resolve("portable.txt"), "");
             Path storedRom = working.resolve(component(str(recipe, "romFile")));
             if (!Files.isRegularFile(storedRom) || Files.size(storedRom) != rom.length
                     || !sha1.equals(digest(Files.readAllBytes(storedRom), "SHA-1"))) {
@@ -197,35 +219,101 @@ public final class RecompManager {
                 if (!platforms.isEmpty() && !platforms.contains(platform)) continue;
                 String modId = component(str(mod, "id"));
                 Path marker = working.resolve(".wiiuu-mod-" + modId);
-                if (Files.isRegularFile(marker)) continue; // don't overwrite user mod changes on later launches
+                Path modDir = working.resolve("mods");
+                List<String> required = new ArrayList<>();
+                for (Object file : MiniJson.array(mod.get("requiredFiles"))) {
+                    if (!(file instanceof String name)) throw new IOException("Invalid required mod file");
+                    required.add(component(name));
+                }
+                if (Files.isRegularFile(marker) && hasRequiredFiles(modDir, required)) continue;
                 progress.accept("Installing " + modId + "…");
                 Path archive = Files.createTempFile(parent, ".mod-", ".zip");
                 Path stage = Files.createTempDirectory(parent, ".mod-");
                 try {
-                    download(str(mod, "url"), archive, MiniJson.string(mod.get("sha256")), true);
                     List<Object> extensions = MiniJson.array(mod.get("extensions"));
-                    extractZip(archive, stage, extensions);
+                    if (extensions.isEmpty()) throw new IOException("Missing mod payload extensions");
+                    if (mod.containsKey("gamebananaId")) {
+                        GameBananaFile file = gameBananaFile(str(mod, "gamebananaId"), selector);
+                        download(file.url(), archive, null, true);
+                        if (file.name().toLowerCase(Locale.ROOT).endsWith(".zip")) extractZip(archive, stage, extensions);
+                        else if (extensions.stream().anyMatch(ext -> file.name().toLowerCase(Locale.ROOT).endsWith("." + ext)))
+                            Files.copy(archive, stage.resolve(component(file.name())));
+                        else throw new IOException("Unsupported GameBanana archive; install O2R/OTR manually");
+                    } else {
+                        download(str(mod, "url"), archive, MiniJson.string(mod.get("sha256")), true);
+                        extractZip(archive, stage, extensions);
+                    }
                     List<Path> payload;
                     try (var files = Files.list(stage)) { payload = files.filter(Files::isRegularFile).toList(); }
                     if (payload.isEmpty()) throw new IOException("No supported mod payload in " + modId);
-                    Path modDir = working.resolve("mods");
+                    if (!hasRequiredFiles(stage, required)) throw new IOException("Missing required native mod payload in " + modId);
                     Files.createDirectories(modDir);
                     for (Path file : payload) {
                         Path dest = modDir.resolve(file.getFileName());
                         if (!Files.exists(dest)) Files.copy(file, dest);
                     }
                     Files.writeString(marker, "installed\n");
+                } catch (IOException e) {
+                    if (!Boolean.TRUE.equals(mod.get("optional"))) throw e;
+                    progress.accept("Optional mod not installed: " + modId + " (" + e.getMessage() + "). See " + mod.get("page"));
+                    System.out.println("[recomp] optional mod " + modId + ": " + e);
                 } finally { Files.deleteIfExists(archive); deleteTree(stage); }
             }
-            return new Prepared(exe.toAbsolutePath(), working.toAbsolutePath());
+            return new Prepared(exe.toAbsolutePath(), working.toAbsolutePath(), lighthouse ? Map.of("SHIP_HOME", working.toAbsolutePath().toString()) : Map.of());
         }
         return null;
+    }
+
+    static List<Map<String,Object>> compatibleRecipes(Map<String,Object> index, String system, String sha1, String sha256, String platform) {
+        List<Map<String,Object>> result = new ArrayList<>();
+        for (Object value : MiniJson.array(index.get("games"))) {
+            Map<String,Object> recipe = MiniJson.object(value);
+            if (!system.equals(recipe.get("system")) || !matchesRom(recipe, sha1, sha256)) continue;
+            if (!List.of("n64recomp-portable", "lighthouse").contains(recipe.get("setup"))) continue;
+            if (MiniJson.object(MiniJson.object(recipe.get("builds")).get(platform)).isEmpty()) continue;
+            result.add(recipe);
+        }
+        return result;
+    }
+
+    private record GameBananaFile(String name, String url) {}
+
+    private GameBananaFile gameBananaFile(String id, Function<List<Port>, String> selector) throws IOException, InterruptedException {
+        if (!id.matches("[0-9]+")) throw new IOException("Invalid GameBanana ID");
+        URI uri = URI.create("https://gamebanana.com/apiv11/Mod/" + id + "?_csvProperties=_aFiles");
+        HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(25)).GET().build();
+        HttpResponse<InputStream> response = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        List<GameBananaFile> files = new ArrayList<>();
+        try (InputStream in = response.body()) {
+            if (response.statusCode() != 200) throw new IOException("GameBanana HTTP " + response.statusCode());
+            byte[] data = in.readNBytes(1024 * 1024 + 1);
+            if (data.length > 1024 * 1024) throw new IOException("GameBanana response too large");
+            Map<String,Object> metadata = MiniJson.object(MiniJson.parse(new String(data, java.nio.charset.StandardCharsets.UTF_8)));
+            for (Object value : MiniJson.array(metadata.get("_aFiles"))) {
+                Map<String,Object> file = MiniJson.object(value);
+                String name = MiniJson.string(file.get("_sFile"));
+                String url = MiniJson.string(file.get("_sDownloadUrl"));
+                if (name == null || url == null) continue;
+                String lower = name.toLowerCase(Locale.ROOT);
+                if (lower.endsWith(".zip") || lower.endsWith(".o2r") || lower.endsWith(".otr"))
+                    files.add(new GameBananaFile(name, url));
+            }
+        } catch (IllegalArgumentException e) { throw new IOException("Invalid GameBanana response", e); }
+        if (files.isEmpty()) throw new IOException("No supported ZIP/O2R/OTR download; download manually");
+        if (files.size() == 1) return files.get(0);
+        List<Port> choices = new ArrayList<>();
+        for (int i = 0; i < files.size(); i++) choices.add(new Port(Integer.toString(i), files.get(i).name()));
+        choices.add(new Port("skip", "Skip optional mod"));
+        String selected = selector.apply(List.copyOf(choices));
+        if (selected == null || selected.equals("skip")) throw new IOException("Skipped optional mod");
+        try { return files.get(Integer.parseInt(selected)); }
+        catch (RuntimeException e) { throw new IOException("Invalid mod selection", e); }
     }
 
     private void download(String url, Path dest, String expected, boolean mod) throws IOException, InterruptedException {
         URI uri = URI.create(url);
         String host = uri.getHost();
-        if (!"https".equals(uri.getScheme()) || !(mod ? "ccdn.thunderstore.io".equals(host) : "github.com".equals(host)))
+        if (!"https".equals(uri.getScheme()) || !(mod ? ("ccdn.thunderstore.io".equals(host) || "gamebanana.com".equals(host) || "www.gamebanana.com".equals(host) || "download.gamebanana.com".equals(host)) : "github.com".equals(host)))
             throw new IOException("Unexpected recomp download origin");
         HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(10)).GET().build();
         HttpResponse<InputStream> response = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -252,7 +340,7 @@ public final class RecompManager {
         if (!Files.isDirectory(root)) return null;
         try (var paths = Files.walk(root)) {
             return paths.filter(p -> Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS))
-                    .filter(p -> p.getFileName().toString().equals(name))
+                    .filter(p -> p.getFileName().toString().equalsIgnoreCase(name))
                     .filter(p -> !platform.startsWith("macos") || p.getParent().endsWith(Path.of("Contents", "MacOS")))
                     .findFirst().orElse(null);
         }
@@ -265,8 +353,33 @@ public final class RecompManager {
             // modes and bundle symlinks, unlike Java ZipInputStream.
             case "tar.gz" -> run(List.of("tar", "-xzf", archive.toString(), "-C", dest.toString()));
             case "mac-zip" -> run(List.of("ditto", "-x", "-k", archive.toString(), dest.toString()));
+            case "mac-dmg-zip" -> extractMacDmg(archive, dest);
             default -> throw new IOException("Unsupported recomp archive format");
         }
+    }
+
+    private static void extractMacDmg(Path archive, Path dest) throws IOException, InterruptedException {
+        run(List.of("ditto", "-x", "-k", archive.toString(), dest.toString()));
+        Path dmg;
+        try (var files = Files.walk(dest)) {
+            dmg = files.filter(p -> p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".dmg")).findFirst().orElse(null);
+        }
+        if (dmg == null) return; // release may already contain the app
+        Path mount = Files.createTempDirectory("wiiuu-lighthouse-dmg-");
+        boolean mounted = false;
+        try {
+            run(List.of("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount.toString(), dmg.toString()));
+            mounted = true;
+            try (var entries = Files.list(mount)) {
+                Path app = entries.filter(p -> p.getFileName().toString().endsWith(".app")).findFirst()
+                        .orElseThrow(() -> new IOException("No app in Lighthouse disk image"));
+                run(List.of("ditto", app.toString(), dest.resolve(app.getFileName()).toString()));
+            }
+        } finally {
+            if (mounted) run(List.of("hdiutil", "detach", mount.toString()));
+            Files.deleteIfExists(mount);
+        }
+        Files.deleteIfExists(dmg);
     }
 
     private static void run(List<String> cmd) throws IOException, InterruptedException {
@@ -277,7 +390,11 @@ public final class RecompManager {
         } finally { if (p.isAlive()) p.destroyForcibly(); }
     }
 
-    /** For mods, flatten only requested container extensions; ignore Thunderstore metadata. */
+    static boolean hasRequiredFiles(Path directory, List<String> files) {
+        return files.stream().allMatch(name -> Files.isRegularFile(directory.resolve(name), LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /** For mods, flatten only requested payload extensions; ignore metadata. */
     static void extractZip(Path archive, Path root, List<Object> extensions) throws IOException {
         Path dest = root.toAbsolutePath().normalize();
         long total = 0;
