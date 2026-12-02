@@ -167,6 +167,9 @@ javac --release 17 -cp build/classes -d build/tests test/wiiuu/ui/PluginDockTest
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.PluginDockTest
 javac --release 17 -cp build/classes -d build/tests test/wiiuu/ui/GameAchievementActionTest.java
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.GameAchievementActionTest
+javac --release 17 -cp build/classes -d build/tests test/wiiuu/ui/NativePortPickerTest.java test/wiiuu/core/RecompManagerTest.java
+java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.NativePortPickerTest
+java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.core.RecompManagerTest
 java --add-modules jdk.httpserver -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.NativePluginScreenTest
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.XboxCloudNativeScreenTest
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.XboxCloudFavoritesTest

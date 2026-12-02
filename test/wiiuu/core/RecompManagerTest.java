@@ -19,6 +19,17 @@ public final class RecompManagerTest {
         check(RecompManager.matchesRom(Map.of("romSha1", sha1), sha1, sha256), "SHA-1 match");
         check(!RecompManager.matchesRom(Map.of("romSha1", "wrong", "romSha256", sha256), sha1, sha256), "incompatible canonical revision");
         check(!RecompManager.matchesRom(Map.of(), sha1, sha256), "missing hashes");
+        String pal = "bb359a75941df74bf7290212c89fbc6e2c5601fe";
+        Map<String,Object> banjo = Map.of("id", "banjo", "system", "n64",
+                "romSha1", sha1, "setup", "n64recomp-portable", "builds", Map.of("windows-x64", Map.of("url", "example")));
+        Map<String,Object> lighthouse = Map.of("id", "lighthouse", "system", "n64",
+                "roms", List.of(Map.of("sha1", sha1, "region", "US"), Map.of("sha1", pal, "region", "PAL")),
+                "setup", "lighthouse", "builds", Map.of("windows-x64", Map.of("url", "example")));
+        var index = Map.<String,Object>of("games", List.of(banjo, lighthouse));
+        check(RecompManager.compatibleRecipes(index, "n64", sha1, sha256, "windows-x64").equals(List.of(lighthouse, banjo)), "US has both ports with Lighthouse first");
+        check(RecompManager.compatibleRecipes(index, "n64", pal, sha256, "windows-x64").equals(List.of(lighthouse)), "PAL selects Lighthouse only");
+        check(RecompManager.compatibleRecipes(index, "n64", pal, sha256, "linux-arm64").isEmpty(), "unsupported host falls back");
+        check(RecompManager.compatibleRecipes(index, "n64", "wrong", "wrong", "windows-x64").isEmpty(), "unknown ROM falls back");
         check(RecompManager.platform("Linux", "aarch64").equals("linux-arm64"), "ARM Linux");
         check(RecompManager.platform("Windows 11", "amd64").equals("windows-x64"), "Windows");
         check(RecompManager.platform("Mac OS X", "aarch64").equals("macos-arm64"), "Apple Silicon");

@@ -591,7 +591,9 @@ public final class Launcher {
                         if (request == launchRequest)
                             for (Listener l : listeners) l.message(text);
                     }
-                });
+                }, choices -> chooseRecomp(game, request, choices));
+            } catch (RecompManager.Cancelled e) {
+                return;
             } catch (Exception e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 problem = e.getMessage();
@@ -624,6 +626,42 @@ public final class Launcher {
         t.start();
     }
 
+    private volatile java.util.function.BiFunction<Game, List<RecompManager.Port>,
+            java.util.concurrent.CompletableFuture<String>> recompPicker =
+            (game, choices) -> java.util.concurrent.CompletableFuture.completedFuture(choices.get(0).id());
+
+    /** The menu presents choices on its own canvas; the setup worker waits, never the UI thread. */
+    public void setRecompPicker(java.util.function.BiFunction<Game, List<RecompManager.Port>,
+            java.util.concurrent.CompletableFuture<String>> picker) {
+        recompPicker = java.util.Objects.requireNonNull(picker);
+    }
+
+    private synchronized boolean validRecompRequest(long request) {
+        return request == launchRequest && !isRunning();
+    }
+
+    private String chooseRecomp(Game game, long request, List<RecompManager.Port> choices) {
+        if (!validRecompRequest(request)) return null;
+        var answer = recompPicker.apply(game, choices);
+        try {
+            while (validRecompRequest(request)) {
+                try {
+                    String selected = answer.get(200, TimeUnit.MILLISECONDS);
+                    return validRecompRequest(request) ? selected : null;
+                } catch (java.util.concurrent.TimeoutException ignored) {
+                    // A stop or newer launch request cancels the visible menu as well.
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+            System.out.println("[recomp] picker: " + e);
+        } finally {
+            answer.complete(null);
+        }
+        return null;
+    }
+
     private void startRecomp(Game game, RecompManager.Prepared prepared) throws IOException {
         List<String> cmd = new ArrayList<>();
         if (LINUX && onPath("setsid") != null) cmd.add("setsid");
@@ -632,6 +670,7 @@ public final class Launcher {
         Files.createDirectories(log.getParent());
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(prepared.directory().toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
+        pb.environment().putAll(prepared.environment());
         Process p = pb.start();
         flatpakApp = null;
         macApp = null;

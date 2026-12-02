@@ -693,9 +693,14 @@ final class XboxCloudNativeScreen implements AutoCloseable {
     }
 
     private void startNativeRtc(Game chosen) throws IOException {
-        NativeRtcSession session=NativeRtcSession.open(XboxCloudRuntime.home(config).resolve("java-rtc"),
-                backend.port,backend.secret,chosen.id(),autoAudio(),controllerFrames,
+        XboxKeyboardMap.NativeInput input=new XboxKeyboardMap.NativeInput(config);
+        NativeRtcSession session;
+        try {
+            session=NativeRtcSession.open(XboxCloudRuntime.home(config).resolve("java-rtc"),
+                backend.port,backend.secret,chosen.id(),autoAudio(),()->input.frames(controllerFrames.get()),
                 ()->new CloudLoadingPanel(new Mascot()));
+        } catch(IOException | RuntimeException error){input.close();throw error;}
+        session.finished().whenComplete((ignored,error)->SwingUtilities.invokeLater(input::close));
         nativeSession=session;
         PluginStore.trackInProcess(config,entry,session::close,session.finished());
         setStreamActive(true);

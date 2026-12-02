@@ -418,6 +418,53 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     // overlays / status
     private boolean showPad;
+    private NativePortPicker nativePortPicker;
+    private record NativePortPicker(Game game, List<wiiuu.core.RecompManager.Port> choices,
+                                    java.util.concurrent.CompletableFuture<String> answer) {}
+    private int nativePortSel;
+
+    /** Called by the setup worker; all picker state belongs to the Swing event thread. */
+    public java.util.concurrent.CompletableFuture<String> chooseNativePort(Game game, List<wiiuu.core.RecompManager.Port> choices) {
+        var answer = new java.util.concurrent.CompletableFuture<String>();
+        SwingUtilities.invokeLater(() -> {
+            if (answer.isDone()) return;
+            if (nativePortPicker != null) finishNativePort(null);
+            if (playing != null || choices.isEmpty()) { answer.complete(null); return; }
+            nativePortPicker = new NativePortPicker(game, List.copyOf(choices), answer);
+            nativePortSel = 0;
+            confirmQuit = false;
+            showPad = false;
+            vizFull = false;
+            if (idleGames != null) endIdle();
+            lastInput = System.currentTimeMillis();
+            requestFocusInWindow();
+            Sfx.select();
+            repaint();
+        });
+        answer.whenComplete((selected, error) -> SwingUtilities.invokeLater(() -> {
+            if (nativePortPicker != null && nativePortPicker.answer() == answer) {
+                nativePortPicker = null;
+                repaint();
+            }
+        }));
+        return answer;
+    }
+
+    private void finishNativePort(String selected) {
+        NativePortPicker picker = nativePortPicker;
+        if (picker == null) return;
+        nativePortPicker = null;
+        if (selected == null) Sfx.back(); else Sfx.select();
+        picker.answer().complete(selected);
+        repaint();
+    }
+
+    private void moveNativePort(int delta) {
+        int next = Math.max(0, Math.min(nativePortPicker.choices().size() - 1, nativePortSel + Integer.signum(delta)));
+        if (next == nativePortSel) Sfx.bump(); else { nativePortSel = next; Sfx.move(); }
+        repaint();
+    }
+
     private boolean confirmQuit;            // the Power menu is open
     private int powerSel;
     /** started by wiiuu-console as the whole session (SteamOS-style console mode) */
@@ -568,6 +615,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             mascot.sayOne("Welcome back! How was it?", "Back already? Did you win?", "Welcome back! I kept your seat warm.");
             mascotKey = null;
         }
+        if (g != null && nativePortPicker != null) finishNativePort(null);
         playing = g;
         showPad = false;
         confirmQuit = false;
@@ -960,7 +1008,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     private boolean canIdle() {
         return embeddedApp == null && !booting && intro == null && !introPending && guide == null && !guidePending && settings == null && nativePlugin == null && xcloudPanel == null && boss == null
-                && playing == null && !showPad && !confirmQuit && !vizFull && isShowing();
+                && playing == null && nativePortPicker == null && !showPad && !confirmQuit && !vizFull && isShowing();
     }
 
     /** Any input: counts as someone being there; while WII-UU plays by itself, takes over (and does nothing else). */
@@ -1495,11 +1543,12 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     // ---- MenuActions --------------------------------------------------------------------
 
     private boolean modal() {
-        return playing != null || showPad || confirmQuit;
+        return playing != null || showPad || confirmQuit || nativePortPicker != null;
     }
 
     @Override
     public void navigate(int dx, int dy) {
+        if (nativePortPicker != null) { moveNativePort(dy != 0 ? dy : dx); return; }
         hoveredAchievementGame = null;
         if (embeddedApp != null) return;
         // The changelog is a separate Swing window, not an in-menu overlay.
@@ -1592,6 +1641,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void activate() {
+        if (nativePortPicker != null) { finishNativePort(nativePortPicker.choices().get(nativePortSel).id()); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.activate(); return; }
         if (nativePlugin != null && migration == null) { nativePlugin.activate(); return; }
         if (migration != null) { migration.confirm(this); return; }
@@ -1692,6 +1742,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void back() {
+        if (nativePortPicker != null) { finishNativePort(null); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.back(); return; }
         if (nativePlugin != null && migration == null) { closeNativePlugin(); return; }
         if (migration != null) { migration.back(this); return; }
@@ -1745,6 +1796,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void page(int delta) {
+        if (nativePortPicker != null) { moveNativePort(delta); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.page(delta); return; }
         if (nativePlugin != null && migration == null) { nativePlugin.page(delta); return; }
         if (wakeIdle()) return;
@@ -1895,6 +1947,13 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     @Override
     public boolean pressed(int player, wiiuu.input.PadButton b, boolean down) {
         if (down) lastInput = System.currentTimeMillis();
+        if (nativePortPicker != null) {
+            // Let the router deliver normal A/B and direction navigation, but absorb other shortcuts.
+            if (b == wiiuu.input.PadButton.HOME) { if (down) back(); return true; }
+            if (b == wiiuu.input.PadButton.PLUS) { if (down) activate(); return true; }
+            if (b == wiiuu.input.PadButton.X || b == wiiuu.input.PadButton.Y || b == wiiuu.input.PadButton.MINUS) return true;
+            return false;
+        }
         if (ChangelogDialog.controllerButton(b, down)) return true;
         if (xcloudPanel != null && migration == null) {
             if (b == wiiuu.input.PadButton.HOME) {
@@ -1934,6 +1993,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void toggleGamepadInfo() {
+        if (nativePortPicker != null) return;
         if (xcloudPanel != null || nativePlugin != null) { return; }
         if (wakeIdle()) return;
         if (skipBoot()) return;
@@ -1954,6 +2014,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void refresh() {
+        if (nativePortPicker != null) return;
         if (wakeIdle()) return;
         if (settings != null) return;
         showToast("Looking for games...");
@@ -1974,6 +2035,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent e) {
+                if (nativePortPicker != null) return;
                 if (xcloudPanel != null && xcloudPanel.keyTyped(e.getKeyChar())) {
                     repaint();
                 } else if (migration == null && guide != null && guide.wantsKeys()) {
@@ -1994,6 +2056,16 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void keyPressed(KeyEvent e) {
+                if (nativePortPicker != null) {
+                    switch (e.getKeyCode()) {
+                        case KeyEvent.VK_UP, KeyEvent.VK_LEFT, KeyEvent.VK_W, KeyEvent.VK_A, KeyEvent.VK_PAGE_UP -> moveNativePort(-1);
+                        case KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_S, KeyEvent.VK_D, KeyEvent.VK_PAGE_DOWN -> moveNativePort(1);
+                        case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> activate();
+                        case KeyEvent.VK_ESCAPE, KeyEvent.VK_BACK_SPACE -> back();
+                        default -> { }
+                    }
+                    return;
+                }
                 if (xcloudPanel != null && (xcloudPanel.keyPressed(e) || xcloudPanel.wantsKeys())) {
                     repaint();
                     return;
@@ -2069,6 +2141,19 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                if (nativePortPicker != null) {
+                    if (e.getButton() == MouseEvent.BUTTON3) back();
+                    else if (e.getButton() == MouseEvent.BUTTON1) {
+                        List<Rectangle2D> rows = nativePortRects();
+                        int first = nativePortFirst();
+                        for (int i = 0; i < rows.size(); i++) if (rows.get(i).contains(e.getPoint())) {
+                            nativePortSel = first + i;
+                            activate();
+                            break;
+                        }
+                    }
+                    return;
+                }
                 if (migration != null) {
                     if (e.getButton() == MouseEvent.BUTTON1) migration.click(MenuView.this, e.getX(), e.getY());
                     return;
@@ -2161,6 +2246,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseMoved(MouseEvent e) {
+                if (nativePortPicker != null) return;
                 hoverAchievementGame(e.getX(), e.getY());
                 int index = achievementActionIndex();
                 boolean achievementLink = index >= 0 && achievementActionRect(geom(), index).contains(e.getPoint());
@@ -2176,6 +2262,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
+                if (nativePortPicker != null) { moveNativePort(e.getWheelRotation()); return; }
                 hoveredAchievementGame = null;
                 if (xcloudPanel != null) { xcloudPanel.page(e.getWheelRotation()); return; }
                 if (nativePlugin != null) { nativePlugin.page(e.getWheelRotation()); return; }
@@ -2763,6 +2850,16 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         Layout L = geom();
         gc = getGraphicsConfiguration();
+        if (nativePortPicker != null) {
+            paintBackground(g);
+            paintTopBarCached(g, L);
+            if (tiles.isEmpty()) paintEmpty(g, L); else paintGrid(g, L);
+            paintDockCached(g, L);
+            paintNativePortPicker(g, L);
+            g.dispose();
+            Toolkit.getDefaultToolkit().sync();
+            return;
+        }
         if (booting && !revealed) {
             // the boot screen covers the menu completely: don't spend time drawing the menu too
             paintBoot(g, L);
@@ -3543,6 +3640,59 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.setColor(TEXT_DIM);
         g.setFont(font(Font.PLAIN, ch * 0.04f));
         g.drawString("Press B: or Esc to close", tx, cy + ch * 0.92f);
+    }
+
+    private int nativePortFirst() {
+        return Math.max(0, Math.min(nativePortSel - 3, nativePortPicker.choices().size() - 5));
+    }
+
+    private Rectangle2D nativePortCard() {
+        double w = getWidth() * 0.72, h = getHeight() * 0.78;
+        return new Rectangle2D.Double((getWidth() - w) / 2, (getHeight() - h) / 2, w, h);
+    }
+
+    private List<Rectangle2D> nativePortRects() {
+        Rectangle2D c = nativePortCard();
+        int n = Math.min(5, nativePortPicker.choices().size());
+        double step = c.getHeight() * 0.112;
+        List<Rectangle2D> rows = new ArrayList<>();
+        for (int i = 0; i < n; i++) rows.add(new Rectangle2D.Double(c.getX() + c.getWidth() * 0.07,
+                c.getY() + c.getHeight() * 0.27 + step * i, c.getWidth() * 0.86, step * 0.85));
+        return rows;
+    }
+
+    private void paintNativePortPicker(Graphics2D g, Layout L) {
+        dim(g, L);
+        Rectangle2D c = nativePortCard();
+        RoundRectangle2D card = new RoundRectangle2D.Double(c.getX(), c.getY(), c.getWidth(), c.getHeight(), 36, 36);
+        shadow(g, card, 10);
+        g.setColor(CARD); g.fill(card);
+        g.setColor(TEXT); g.setFont(font(Font.BOLD, L.h * 0.043f));
+        boolean mod = nativePortPicker.choices().stream().noneMatch(p -> p.id().equals("emulator"));
+        drawCentered(g, mod ? "Choose mod download" : "Choose how to play", (float)c.getCenterX(), (float)(c.getY() + c.getHeight() * 0.095));
+        g.setFont(font(Font.PLAIN, L.h * 0.027f));
+        drawCentered(g, ellipsize(g, nativePortPicker.game().name(), (float)c.getWidth() * 0.85f),
+                (float)c.getCenterX(), (float)(c.getY() + c.getHeight() * 0.16));
+        List<Rectangle2D> rows = nativePortRects();
+        int first = nativePortFirst();
+        for (int i = 0; i < rows.size(); i++) {
+            int index = first + i;
+            Rectangle2D row = rows.get(i);
+            boolean on = index == nativePortSel;
+            var option = nativePortPicker.choices().get(index);
+            var shape = new RoundRectangle2D.Double(row.getX(), row.getY(), row.getWidth(), row.getHeight(), 22, 22);
+            g.setColor(on ? ACCENT : BUTTON); g.fill(shape);
+            g.setColor(on ? Color.WHITE : TEXT); g.setFont(font(Font.BOLD, L.h * 0.029f));
+            String label = option.label() + (option.id().equals("lighthouse") ? "  •  Default" : "");
+            drawCentered(g, ellipsize(g, label, (float)row.getWidth() * 0.90f), (float)row.getCenterX(),
+                    (float)(row.getCenterY() + g.getFontMetrics().getAscent() * 0.36));
+        }
+        g.setColor(TEXT); g.setFont(font(Font.PLAIN, L.h * 0.025f));
+        String hint = "D-pad / stick: Move     A: Select     B: Cancel";
+        drawCentered(g, hint, (float)c.getCenterX(), (float)(c.getY() + c.getHeight() * 0.90));
+        if (nativePortPicker.choices().size() > rows.size())
+            drawCentered(g, (nativePortSel + 1) + " / " + nativePortPicker.choices().size(),
+                    (float)c.getCenterX(), (float)(c.getY() + c.getHeight() * 0.96));
     }
 
     private void paintConfirm(Graphics2D g) {
