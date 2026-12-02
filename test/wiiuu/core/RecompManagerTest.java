@@ -29,10 +29,14 @@ public final class RecompManagerTest {
             try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
                 zip.putNextEntry(new ZipEntry("nested/test.nrm"));
                 zip.write(new byte[]{1, 2, 3}); zip.closeEntry();
+                zip.putNextEntry(new ZipEntry("native/bk_mouse_input.dll"));
+                zip.write(new byte[]{4, 5, 6}); zip.closeEntry();
                 zip.putNextEntry(new ZipEntry("manifest.json"));
                 zip.write(new byte[]{1}); zip.closeEntry();
             }
-            RecompManager.extractZip(archive, dest, List.of("nrm"));
+            check(!RecompManager.hasRequiredFiles(dest, List.of("bk_mouse_input.dll")), "missing DLL requires repair");
+            RecompManager.extractZip(archive, dest, List.of("nrm", "dll"));
+            check(RecompManager.hasRequiredFiles(dest, List.of("test.nrm", "bk_mouse_input.dll")), "native DLL extracted alongside NRM");
             check(Files.isRegularFile(dest.resolve("test.nrm")), "mod payload extracted");
             check(!Files.exists(dest.resolve("manifest.json")), "metadata ignored");
             try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
