@@ -626,36 +626,40 @@ public final class Launcher {
         t.start();
     }
 
+    private volatile java.util.function.BiFunction<Game, List<RecompManager.Port>,
+            java.util.concurrent.CompletableFuture<String>> recompPicker =
+            (game, choices) -> java.util.concurrent.CompletableFuture.completedFuture(choices.get(0).id());
+
+    /** The menu presents choices on its own canvas; the setup worker waits, never the UI thread. */
+    public void setRecompPicker(java.util.function.BiFunction<Game, List<RecompManager.Port>,
+            java.util.concurrent.CompletableFuture<String>> picker) {
+        recompPicker = java.util.Objects.requireNonNull(picker);
+    }
+
+    private synchronized boolean validRecompRequest(long request) {
+        return request == launchRequest && !isRunning();
+    }
+
     private String chooseRecomp(Game game, long request, List<RecompManager.Port> choices) {
-        synchronized (this) {
-            if (request != launchRequest || isRunning()) return null;
-        }
-        java.util.concurrent.atomic.AtomicReference<String> selected = new java.util.concurrent.atomic.AtomicReference<>();
-        Runnable dialog = () -> {
-            synchronized (Launcher.this) {
-                if (request != launchRequest || isRunning()) return;
-            }
-            if (java.awt.GraphicsEnvironment.isHeadless()) {
-                selected.set(choices.get(0).id());
-                return;
-            }
-            Object value = javax.swing.JOptionPane.showInputDialog(
-                    java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),
-                    "Choose how to play " + game.name(), "Native port / emulator",
-                    javax.swing.JOptionPane.QUESTION_MESSAGE, null, choices.toArray(), choices.get(0));
-            if (value instanceof RecompManager.Port port) selected.set(port.id());
-        };
+        if (!validRecompRequest(request)) return null;
+        var answer = recompPicker.apply(game, choices);
         try {
-            if (javax.swing.SwingUtilities.isEventDispatchThread()) dialog.run();
-            else javax.swing.SwingUtilities.invokeAndWait(dialog);
+            while (validRecompRequest(request)) {
+                try {
+                    String selected = answer.get(200, TimeUnit.MILLISECONDS);
+                    return validRecompRequest(request) ? selected : null;
+                } catch (java.util.concurrent.TimeoutException ignored) {
+                    // A stop or newer launch request cancels the visible menu as well.
+                }
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (java.lang.reflect.InvocationTargetException e) {
-            System.out.println("[recomp] selector: " + e);
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+            System.out.println("[recomp] picker: " + e);
+        } finally {
+            answer.complete(null);
         }
-        synchronized (this) {
-            return request == launchRequest ? selected.get() : null;
-        }
+        return null;
     }
 
     private void startRecomp(Game game, RecompManager.Prepared prepared) throws IOException {
