@@ -591,7 +591,9 @@ public final class Launcher {
                         if (request == launchRequest)
                             for (Listener l : listeners) l.message(text);
                     }
-                });
+                }, choices -> chooseRecomp(game, request, choices));
+            } catch (RecompManager.Cancelled e) {
+                return;
             } catch (Exception e) {
                 if (e instanceof InterruptedException) Thread.currentThread().interrupt();
                 problem = e.getMessage();
@@ -624,6 +626,38 @@ public final class Launcher {
         t.start();
     }
 
+    private String chooseRecomp(Game game, long request, List<RecompManager.Port> choices) {
+        synchronized (this) {
+            if (request != launchRequest || isRunning()) return null;
+        }
+        java.util.concurrent.atomic.AtomicReference<String> selected = new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable dialog = () -> {
+            synchronized (Launcher.this) {
+                if (request != launchRequest || isRunning()) return;
+            }
+            if (java.awt.GraphicsEnvironment.isHeadless()) {
+                selected.set(choices.get(0).id());
+                return;
+            }
+            Object value = javax.swing.JOptionPane.showInputDialog(
+                    java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),
+                    "Choose how to play " + game.name(), "Native port / emulator",
+                    javax.swing.JOptionPane.QUESTION_MESSAGE, null, choices.toArray(), choices.get(0));
+            if (value instanceof RecompManager.Port port) selected.set(port.id());
+        };
+        try {
+            if (javax.swing.SwingUtilities.isEventDispatchThread()) dialog.run();
+            else javax.swing.SwingUtilities.invokeAndWait(dialog);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            System.out.println("[recomp] selector: " + e);
+        }
+        synchronized (this) {
+            return request == launchRequest ? selected.get() : null;
+        }
+    }
+
     private void startRecomp(Game game, RecompManager.Prepared prepared) throws IOException {
         List<String> cmd = new ArrayList<>();
         if (LINUX && onPath("setsid") != null) cmd.add("setsid");
@@ -632,6 +666,7 @@ public final class Launcher {
         Files.createDirectories(log.getParent());
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(prepared.directory().toFile())
                 .redirectErrorStream(true).redirectOutput(log.toFile());
+        pb.environment().putAll(prepared.environment());
         Process p = pb.start();
         flatpakApp = null;
         macApp = null;
