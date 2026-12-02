@@ -64,6 +64,7 @@ public final class App implements AutoCloseable {
     private final Path bindingsFile=config.userHome().resolve("crossmatcha-keybinds.properties");
     private volatile Map<Integer,String> bindings=defaultBindings();
     private final KeyEventDispatcher keyboard=this::keyInput;
+    private final java.beans.PropertyChangeListener inputFocus=e->buttons.clear();
 
     private App() {
         loadBindings();
@@ -119,6 +120,7 @@ public final class App implements AutoCloseable {
         window.setLocationRelativeTo(null);
         window.setIconImage(icon());
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keyboard);
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("activeWindow",inputFocus);
         authTimer=new javax.swing.Timer(3000,e->pollLogin());
         updateControls();
     }
@@ -277,7 +279,7 @@ public final class App implements AutoCloseable {
             message("Launching "+game.name()+" with native RTC...");
             started.finished().whenComplete((ignored,error)->SwingUtilities.invokeLater(()->{
                 if(session!=started)return;
-                session=null;
+                session=null;buttons.clear();
                 message(error==null?"Stream closed.":"Stream failed: "+error.getMessage());
                 updateControls();
             }));
@@ -359,7 +361,7 @@ public final class App implements AutoCloseable {
         dialog.setContentPane(content);dialog.setSize(650,560);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
     }
     private boolean keyInput(KeyEvent event) {
-        if(closed || session==null || (!window.isActive() && !isStreamWindow(event)))return false;
+        if(closed || session==null || !isStreamWindow(event))return false;
         String button=bindings.get(event.getKeyCode());
         if(button==null)return false;
         if(event.getID()==KeyEvent.KEY_PRESSED)buttons.put(button,1.0);
@@ -382,7 +384,7 @@ public final class App implements AutoCloseable {
     private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
     public void close(){
         if(closed)return;
-        closed=true;authTimer.stop();KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboard);stopStream();
+        closed=true;authTimer.stop();KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyboard);KeyboardFocusManager.getCurrentKeyboardFocusManager().removePropertyChangeListener("activeWindow",inputFocus);buttons.clear();stopStream();
         Backend target=backend;
         if(target!=null){
             NativeRtcSession current=session;
