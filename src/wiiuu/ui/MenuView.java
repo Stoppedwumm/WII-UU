@@ -615,6 +615,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             mascot.sayOne("Welcome back! How was it?", "Back already? Did you win?", "Welcome back! I kept your seat warm.");
             mascotKey = null;
         }
+        if (g != null && nativePortPicker != null) finishNativePort(null);
         playing = g;
         showPad = false;
         confirmQuit = false;
@@ -2849,6 +2850,16 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         Layout L = geom();
         gc = getGraphicsConfiguration();
+        if (nativePortPicker != null) {
+            paintBackground(g);
+            paintTopBarCached(g, L);
+            if (tiles.isEmpty()) paintEmpty(g, L); else paintGrid(g, L);
+            paintDockCached(g, L);
+            paintNativePortPicker(g, L);
+            g.dispose();
+            Toolkit.getDefaultToolkit().sync();
+            return;
+        }
         if (booting && !revealed) {
             // the boot screen covers the menu completely: don't spend time drawing the menu too
             paintBoot(g, L);
@@ -2944,7 +2955,6 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         if (cinema != null) cinema.paint(g, getWidth(), getHeight());
         if (settings != null) settings.paint(g, getWidth(), getHeight());
         if (booting) paintBoot(g, L);
-        if (nativePortPicker != null) paintNativePortPicker(g, L);
         g.dispose();
         Toolkit.getDefaultToolkit().sync(); // flush X11 so animation doesn't stutter on Linux
     }
