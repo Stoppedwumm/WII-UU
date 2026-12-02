@@ -477,6 +477,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
             // default look and feel is fine
         }
         view = new MenuView(config, this);
+        launcher.setRecompPicker(view::chooseNativePort);
         view.setAchievements(achievements);
         launcher.setChoccyScreen((px, w, h, aspect) -> {
             Game game = launcher.current();

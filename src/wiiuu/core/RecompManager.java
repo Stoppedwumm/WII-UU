@@ -275,6 +275,8 @@ public final class RecompManager {
             if (MiniJson.object(MiniJson.object(recipe.get("builds")).get(platform)).isEmpty()) continue;
             result.add(recipe);
         }
+        // Lighthouse is preferred regardless of catalog ordering.
+        result.sort(Comparator.comparingInt(recipe -> "lighthouse".equals(recipe.get("id")) ? 0 : 1));
         return result;
     }
 
