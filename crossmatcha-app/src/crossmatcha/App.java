@@ -35,10 +35,13 @@ public final class App implements AutoCloseable {
         @Override public String toString(){return name;}
     }
     private final Config config=new Config(Config.defaultHome());
-    private final Ui ui=new Ui(UiTheme.dark());
+    private final Ui ui=new Ui(matchaTheme());
     private final JFrame window=new JFrame("CrossMatcha");
     private final JLabel status=ui.mutedLabel("Checking native Xbox backend...");
     private final JLabel pairing=ui.label("Sign in to browse Xbox Cloud Gaming.");
+    private final List<Game> catalog=new ArrayList<>();
+    private final JTextField search=ui.textField("",24);
+    private final JLabel searchCount=ui.mutedLabel("0 games");
     private final DefaultListModel<Game> games=new DefaultListModel<>();
     private final JList<Game> list=new JList<>(games);
     private final JButton install=ui.button("Install native backend");
@@ -56,20 +59,39 @@ public final class App implements AutoCloseable {
     private final javax.swing.Timer authTimer;
     private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
     private String loginCode="";
+    private static final String[] BIND_ACTIONS={"A","B","X","Y","DPadUp","DPadDown","DPadLeft","DPadRight","LeftShoulder","RightShoulder","LeftTrigger","RightTrigger","LeftThumb","RightThumb","Menu","View","Nexus","LeftThumbXAxis-","LeftThumbXAxis+","LeftThumbYAxis-","LeftThumbYAxis+","RightThumbXAxis-","RightThumbXAxis+","RightThumbYAxis-","RightThumbYAxis+"};
+    private static final int[] DEFAULT_KEYS={KeyEvent.VK_Z,KeyEvent.VK_X,KeyEvent.VK_A,KeyEvent.VK_S,KeyEvent.VK_UP,KeyEvent.VK_DOWN,KeyEvent.VK_LEFT,KeyEvent.VK_RIGHT,KeyEvent.VK_Q,KeyEvent.VK_W,KeyEvent.VK_1,KeyEvent.VK_2,KeyEvent.VK_3,KeyEvent.VK_4,KeyEvent.VK_ENTER,KeyEvent.VK_BACK_SPACE,KeyEvent.VK_HOME,KeyEvent.VK_F,KeyEvent.VK_H,KeyEvent.VK_T,KeyEvent.VK_G,KeyEvent.VK_J,KeyEvent.VK_L,KeyEvent.VK_I,KeyEvent.VK_K};
+    private final Path bindingsFile=config.userHome().resolve("crossmatcha-keybinds.properties");
+    private volatile Map<Integer,String> bindings=defaultBindings();
     private final KeyEventDispatcher keyboard=this::keyInput;
 
     private App() {
+        loadBindings();
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){close();}});
         window.setMinimumSize(new Dimension(690,490));
         JPanel root=ui.page(new BorderLayout(16,16));
         root.setBorder(BorderFactory.createEmptyBorder(24,28,24,28));
         JPanel header=ui.column(5,ui.heading("CrossMatcha"),
-                ui.mutedLabel("Native Xbox Cloud Gaming  |  Powered by the WII-UU UI library"));
+                ui.mutedLabel("Your cloud games, freshly brewed.  |  Native Xbox Cloud Gaming"));
         root.add(header,BorderLayout.NORTH);
         JPanel center=ui.card(new BorderLayout(10,10));
         JPanel loginRow=ui.column(10,pairing,ui.row(login,install,logout));
-        center.add(loginRow,BorderLayout.NORTH);
+        search.getAccessibleContext().setAccessibleName("Search games");
+        JLabel searchLabel=ui.label("Search games");
+        searchLabel.setLabelFor(search);
+        JButton clearSearch=ui.button("Clear");
+        clearSearch.addActionListener(e->{search.setText("");search.requestFocusInWindow();});
+        JPanel searchRow=ui.panel(new BorderLayout(8,0));
+        searchRow.add(searchLabel,BorderLayout.WEST);
+        searchRow.add(search,BorderLayout.CENTER);
+        searchRow.add(ui.row(clearSearch,searchCount),BorderLayout.EAST);
+        center.add(ui.column(12,loginRow,searchRow),BorderLayout.NORTH);
+        search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
+            public void insertUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+            public void removeUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+            public void changedUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+        });
         list.setFont(ui.theme().font(Font.PLAIN,16));
         list.setBackground(ui.theme().colour("card"));
         list.setForeground(ui.theme().colour("text"));
@@ -78,7 +100,9 @@ public final class App implements AutoCloseable {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         center.add(ui.scrollPane(list),BorderLayout.CENTER);
         root.add(center,BorderLayout.CENTER);
-        JPanel footer=ui.column(10,ui.row(refresh,play,stop,audio),status);
+        JButton keybinds=ui.button("Controller keybinds");
+        keybinds.addActionListener(e->editBindings());
+        JPanel footer=ui.column(10,ui.row(refresh,play,stop,audio,keybinds),status);
         root.add(footer,BorderLayout.SOUTH);
         install.addActionListener(e->install());
         login.addActionListener(e->authenticate());
@@ -99,15 +123,31 @@ public final class App implements AutoCloseable {
         updateControls();
     }
 
+    private static UiTheme matchaTheme(){
+        Map<String,Color> palette=new java.util.HashMap<>(UiTheme.dark().colours());
+        Map<String,Integer> colors=Map.ofEntries(
+            Map.entry("accent",0xB8D77B), Map.entry("text",0xF5F2DF),
+            Map.entry("text-dim",0xB3C3A4), Map.entry("card",0x24382A),
+            Map.entry("button",0x354D34), Map.entry("divider",0x435C3D),
+            Map.entry("dot",0x536E45), Map.entry("icon",0xD5E8A6),
+            Map.entry("background",0x14251B), Map.entry("boot",0x14251B),
+            Map.entry("boot-fade",0x24382A), Map.entry("toast",0xF0354D34),
+            Map.entry("outline",0x405C784A), Map.entry("glow",0x24B8D77B),
+            Map.entry("accent-glow",0x30B8D77B), Map.entry("stripes",0x08F5F2DF),
+            Map.entry("shadow",0x50081009), Map.entry("dim",0xD914251B));
+        colors.forEach((role,value)->{if(palette.containsKey(role))palette.put(role,new Color(value, value<0 || value>0xFFFFFF));});
+        return new UiTheme(palette,"Nunito",true);
+    }
+
     private static BufferedImage icon(){
         BufferedImage image=new BufferedImage(256,256,BufferedImage.TYPE_INT_ARGB);
         Graphics2D g=image.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(0x102A2B));g.fillRoundRect(5,5,246,246,64,64);
-            g.setColor(new Color(0x69DEC0));g.fillRoundRect(46,45,164,166,35,35);
+            g.setColor(new Color(0x14251B));g.fillRoundRect(5,5,246,246,64,64);
+            g.setColor(new Color(0xB8D77B));g.fillRoundRect(46,45,164,166,35,35);
             g.setColor(new Color(0x102A2B));g.fillOval(72,73,112,112);
-            g.setColor(new Color(0xDBFFF6));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
+            g.setColor(new Color(0xF5F2DF));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
             g.drawString("C",103,153);
         }finally{g.dispose();}
         return image;
@@ -195,6 +235,17 @@ public final class App implements AutoCloseable {
         });
     }
     private void authenticate(){call("auth",value->message("Waiting for Microsoft device authorization..."));}
+    private void filterGames(){
+        Game selected=list.getSelectedValue();
+        String query=search.getText().strip().toLowerCase(java.util.Locale.ROOT);
+        games.clear();
+        for(Game game:catalog){
+            if(game.name().toLowerCase(java.util.Locale.ROOT).contains(query))games.addElement(game);
+        }
+        if(selected!=null)list.setSelectedValue(selected,true);
+        searchCount.setText(games.size()+" / "+catalog.size()+" games");
+        updateControls();
+    }
     private void loadGames(){
         if(session!=null)return;
         message("Loading cloud game catalog...");
@@ -206,11 +257,11 @@ public final class App implements AutoCloseable {
                 if(id!=null&&!id.isBlank()&&name!=null&&!name.isBlank())entries.add(new Game(id,name));
             }
             entries.sort(Comparator.comparing(Game::name,String.CASE_INSENSITIVE_ORDER));
-            games.clear();for(Game entry:entries)games.addElement(entry);
+            catalog.clear();catalog.addAll(entries);filterGames();
             message(entries.size()+" playable Xbox Cloud titles.");
         });
     }
-    private void logout(){stopStream();call("logout",data->{games.clear();loginCode="";pairing.setText("Signed out");message("Signed out of Microsoft.");});}
+    private void logout(){stopStream();call("logout",data->{catalog.clear();filterGames();loginCode="";pairing.setText("Signed out");message("Signed out of Microsoft.");});}
     private void play(){
         if(session!=null||backend==null||list.getSelectedValue()==null)return;
         Game game=list.getSelectedValue();
@@ -220,8 +271,7 @@ public final class App implements AutoCloseable {
                     target.port,target.secret,game.id(),audio.isSelected(),this::controllerFrames,
                     ()->{
                         JPanel panel=ui.page(new GridBagLayout());
-                        JLabel label=ui.heading("CrossMatcha | Preparing native stream");
-                        panel.add(label);return panel;
+                        panel.add(ui.column(12, new JLabel(new ImageIcon(icon().getScaledInstance(80,80,Image.SCALE_SMOOTH))), ui.heading("CrossMatcha"), ui.mutedLabel("Brewing your stream...")));return panel;
                     });
             session=started;
             message("Launching "+game.name()+" with native RTC...");
@@ -234,23 +284,83 @@ public final class App implements AutoCloseable {
         }catch(Exception error){message("Native RTC unavailable: "+error.getMessage());}
         updateControls();
     }
+    private static Map<Integer,String> defaultBindings(){
+        Map<Integer,String> result=new java.util.LinkedHashMap<>();
+        for(int i=0;i<BIND_ACTIONS.length;i++)result.put(DEFAULT_KEYS[i],BIND_ACTIONS[i]);
+        return Map.copyOf(result);
+    }
+    private void loadBindings(){
+        if(!Files.isRegularFile(bindingsFile))return;
+        java.util.Properties p=new java.util.Properties();
+        try(InputStream in=Files.newInputStream(bindingsFile)){
+            p.load(in);
+            Map<Integer,String> result=new java.util.LinkedHashMap<>();
+            for(String action:BIND_ACTIONS){
+                int key=Integer.parseInt(p.getProperty(action,"0"));
+                if(key>0 && result.putIfAbsent(key,action)!=null)throw new IOException("Duplicate key");
+            }
+            bindings=Map.copyOf(result);
+        }catch(Exception ignored){bindings=defaultBindings();}
+    }
+    private void editBindings(){
+        if(session!=null){message("Stop the stream before editing controller keybinds.");return;}
+        JDialog dialog=new JDialog(window,"Controller keybinds",true);
+        JPanel content=ui.page(new BorderLayout(12,12));
+        content.setBorder(BorderFactory.createEmptyBorder(18,18,18,18));
+        JPanel rows=ui.panel(new GridLayout(0,3,8,6));
+        Map<String,Integer> draft=new java.util.LinkedHashMap<>();
+        bindings.forEach((key,action)->draft.put(action,key));
+        Map<String,JButton> controls=new java.util.LinkedHashMap<>();
+        JLabel hint=ui.mutedLabel("Select a binding, then press a key. Each key maps to one action.");
+        for(String action:BIND_ACTIONS){
+            JLabel label=ui.label(action);
+            JButton capture=ui.button(draft.containsKey(action)?KeyEvent.getKeyText(draft.get(action)):"Unbound");
+            JButton clear=ui.button("Clear");
+            controls.put(action,capture);
+            capture.addActionListener(e->{
+                capture.setText("Press a key...");
+                KeyEventDispatcher listener=new KeyEventDispatcher(){
+                    public boolean dispatchKeyEvent(KeyEvent event){
+                        if(event.getID()!=KeyEvent.KEY_PRESSED)return false;
+                        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(this);
+                        int key=event.getKeyCode();
+                        if(key!=KeyEvent.VK_ESCAPE){
+                            draft.entrySet().removeIf(entry->entry.getValue()==key);
+                            draft.put(action,key);
+                        }
+                        controls.forEach((a,b)->b.setText(draft.containsKey(a)?KeyEvent.getKeyText(draft.get(a)):"Unbound"));
+                        return true;
+                    }
+                };
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(listener);
+                dialog.addWindowListener(new WindowAdapter(){public void windowClosed(WindowEvent e){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(listener);}});
+            });
+            clear.addActionListener(e->{draft.remove(action);capture.setText("Unbound");});
+            rows.add(label);rows.add(capture);rows.add(clear);
+        }
+        JButton reset=ui.button("Reset defaults"),cancel=ui.button("Cancel"),save=ui.primaryButton("Save");
+        reset.addActionListener(e->{draft.clear();defaultBindings().forEach((key,action)->draft.put(action,key));controls.forEach((a,b)->b.setText(KeyEvent.getKeyText(draft.get(a))));});
+        cancel.addActionListener(e->dialog.dispose());
+        save.addActionListener(e->{
+            java.util.Properties p=new java.util.Properties();
+            draft.forEach((action,key)->p.setProperty(action,Integer.toString(key)));
+            try{
+                Files.createDirectories(bindingsFile.getParent());
+                try(OutputStream out=Files.newOutputStream(bindingsFile)){p.store(out,"CrossMatcha controller keybinds");}
+                Map<Integer,String> next=new java.util.LinkedHashMap<>();
+                draft.forEach((action,key)->next.put(key,action));
+                bindings=Map.copyOf(next);buttons.clear();dialog.dispose();
+            }catch(IOException error){hint.setText("Could not save: "+error.getMessage());}
+        });
+        content.add(hint,BorderLayout.NORTH);
+        content.add(ui.scrollPane(rows),BorderLayout.CENTER);
+        content.add(ui.row(reset,cancel,save),BorderLayout.SOUTH);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);dialog.setSize(650,560);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
+    }
     private boolean keyInput(KeyEvent event) {
         if(closed || session==null || (!window.isActive() && !isStreamWindow(event)))return false;
-        String button=switch(event.getKeyCode()) {
-            case KeyEvent.VK_UP -> "DPadUp";
-            case KeyEvent.VK_DOWN -> "DPadDown";
-            case KeyEvent.VK_LEFT -> "DPadLeft";
-            case KeyEvent.VK_RIGHT -> "DPadRight";
-            case KeyEvent.VK_Z -> "A";
-            case KeyEvent.VK_X -> "B";
-            case KeyEvent.VK_A -> "X";
-            case KeyEvent.VK_S -> "Y";
-            case KeyEvent.VK_Q -> "LeftShoulder";
-            case KeyEvent.VK_W -> "RightShoulder";
-            case KeyEvent.VK_ENTER -> "Menu";
-            case KeyEvent.VK_BACK_SPACE -> "View";
-            default -> null;
-        };
+        String button=bindings.get(event.getKeyCode());
         if(button==null)return false;
         if(event.getID()==KeyEvent.KEY_PRESSED)buttons.put(button,1.0);
         else if(event.getID()==KeyEvent.KEY_RELEASED)buttons.remove(button);
@@ -266,7 +376,7 @@ public final class App implements AutoCloseable {
         Map<String,Object> frame=new java.util.LinkedHashMap<>();
         frame.put("GamepadIndex",0);
         for(String key:List.of("Nexus","Menu","View","A","B","X","Y","DPadUp","DPadDown","DPadLeft","DPadRight","LeftShoulder","RightShoulder","LeftThumb","RightThumb","LeftTrigger","RightTrigger",
-                "LeftThumbXAxis","LeftThumbYAxis","RightThumbXAxis","RightThumbYAxis"))frame.put(key,buttons.getOrDefault(key,0.0));
+                "LeftThumbXAxis","LeftThumbYAxis","RightThumbXAxis","RightThumbYAxis"))frame.put(key,key.endsWith("Axis")?buttons.getOrDefault(key+"+",0.0)-buttons.getOrDefault(key+"-",0.0):buttons.getOrDefault(key,0.0));
         return List.of(frame);
     }
     private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
