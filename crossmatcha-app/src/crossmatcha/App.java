@@ -35,7 +35,7 @@ public final class App implements AutoCloseable {
         @Override public String toString(){return name;}
     }
     private final Config config=new Config(Config.defaultHome());
-    private final Ui ui=new Ui(UiTheme.dark());
+    private final Ui ui=new Ui(matchaTheme());
     private final JFrame window=new JFrame("CrossMatcha");
     private final JLabel status=ui.mutedLabel("Checking native Xbox backend...");
     private final JLabel pairing=ui.label("Sign in to browse Xbox Cloud Gaming.");
@@ -65,7 +65,7 @@ public final class App implements AutoCloseable {
         JPanel root=ui.page(new BorderLayout(16,16));
         root.setBorder(BorderFactory.createEmptyBorder(24,28,24,28));
         JPanel header=ui.column(5,ui.heading("CrossMatcha"),
-                ui.mutedLabel("Native Xbox Cloud Gaming  |  Powered by the WII-UU UI library"));
+                ui.mutedLabel("Your cloud games, freshly brewed.  |  Native Xbox Cloud Gaming"));
         root.add(header,BorderLayout.NORTH);
         JPanel center=ui.card(new BorderLayout(10,10));
         JPanel loginRow=ui.column(10,pairing,ui.row(login,install,logout));
@@ -99,15 +99,31 @@ public final class App implements AutoCloseable {
         updateControls();
     }
 
+    private static UiTheme matchaTheme(){
+        Map<String,Color> palette=new java.util.HashMap<>(UiTheme.dark().colours());
+        Map<String,Integer> colors=Map.ofEntries(
+            Map.entry("accent",0xB8D77B), Map.entry("text",0xF5F2DF),
+            Map.entry("text-dim",0xB3C3A4), Map.entry("card",0x24382A),
+            Map.entry("button",0x354D34), Map.entry("divider",0x435C3D),
+            Map.entry("dot",0x536E45), Map.entry("icon",0xD5E8A6),
+            Map.entry("background",0x14251B), Map.entry("boot",0x14251B),
+            Map.entry("boot-fade",0x24382A), Map.entry("toast",0xF0354D34),
+            Map.entry("outline",0x405C784A), Map.entry("glow",0x24B8D77B),
+            Map.entry("accent-glow",0x30B8D77B), Map.entry("stripes",0x08F5F2DF),
+            Map.entry("shadow",0x50081009), Map.entry("dim",0xD914251B));
+        colors.forEach((role,value)->{if(palette.containsKey(role))palette.put(role,new Color(value, value<0 || value>0xFFFFFF));});
+        return new UiTheme(palette,"Nunito",true);
+    }
+
     private static BufferedImage icon(){
         BufferedImage image=new BufferedImage(256,256,BufferedImage.TYPE_INT_ARGB);
         Graphics2D g=image.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(0x102A2B));g.fillRoundRect(5,5,246,246,64,64);
-            g.setColor(new Color(0x69DEC0));g.fillRoundRect(46,45,164,166,35,35);
+            g.setColor(new Color(0x14251B));g.fillRoundRect(5,5,246,246,64,64);
+            g.setColor(new Color(0xB8D77B));g.fillRoundRect(46,45,164,166,35,35);
             g.setColor(new Color(0x102A2B));g.fillOval(72,73,112,112);
-            g.setColor(new Color(0xDBFFF6));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
+            g.setColor(new Color(0xF5F2DF));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
             g.drawString("C",103,153);
         }finally{g.dispose();}
         return image;
@@ -220,8 +236,7 @@ public final class App implements AutoCloseable {
                     target.port,target.secret,game.id(),audio.isSelected(),this::controllerFrames,
                     ()->{
                         JPanel panel=ui.page(new GridBagLayout());
-                        JLabel label=ui.heading("CrossMatcha | Preparing native stream");
-                        panel.add(label);return panel;
+                        panel.add(ui.column(12, new JLabel(new ImageIcon(icon().getScaledInstance(80,80,Image.SCALE_SMOOTH))), ui.heading("CrossMatcha"), ui.mutedLabel("Brewing your stream...")));return panel;
                     });
             session=started;
             message("Launching "+game.name()+" with native RTC...");
