@@ -155,8 +155,6 @@ public final class RecompManager {
         Map<String,Object> index = catalog(home);
         List<Map<String,Object>> recipes = compatibleRecipes(index, game.system().id(), sha1, sha256, platform);
         if (recipes.isEmpty()) return null;
-        // Lighthouse is the preferred native port, regardless of catalog ordering.
-        recipes.sort(Comparator.comparingInt(recipe -> "lighthouse".equals(recipe.get("id")) ? 0 : 1));
         List<Port> choices = new ArrayList<>();
         for (Map<String,Object> recipe : recipes) {
             String id = str(recipe, "id");
@@ -277,6 +275,8 @@ public final class RecompManager {
             if (MiniJson.object(MiniJson.object(recipe.get("builds")).get(platform)).isEmpty()) continue;
             result.add(recipe);
         }
+        // Lighthouse is preferred regardless of catalog ordering.
+        result.sort(Comparator.comparingInt(recipe -> "lighthouse".equals(recipe.get("id")) ? 0 : 1));
         return result;
     }
 
