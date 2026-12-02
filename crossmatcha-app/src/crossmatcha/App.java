@@ -39,6 +39,9 @@ public final class App implements AutoCloseable {
     private final JFrame window=new JFrame("CrossMatcha");
     private final JLabel status=ui.mutedLabel("Checking native Xbox backend...");
     private final JLabel pairing=ui.label("Sign in to browse Xbox Cloud Gaming.");
+    private final List<Game> catalog=new ArrayList<>();
+    private final JTextField search=ui.textField("",24);
+    private final JLabel searchCount=ui.mutedLabel("0 games");
     private final DefaultListModel<Game> games=new DefaultListModel<>();
     private final JList<Game> list=new JList<>(games);
     private final JButton install=ui.button("Install native backend");
@@ -69,7 +72,21 @@ public final class App implements AutoCloseable {
         root.add(header,BorderLayout.NORTH);
         JPanel center=ui.card(new BorderLayout(10,10));
         JPanel loginRow=ui.column(10,pairing,ui.row(login,install,logout));
-        center.add(loginRow,BorderLayout.NORTH);
+        search.getAccessibleContext().setAccessibleName("Search games");
+        JLabel searchLabel=ui.label("Search games");
+        searchLabel.setLabelFor(search);
+        JButton clearSearch=ui.button("Clear");
+        clearSearch.addActionListener(e->{search.setText("");search.requestFocusInWindow();});
+        JPanel searchRow=ui.panel(new BorderLayout(8,0));
+        searchRow.add(searchLabel,BorderLayout.WEST);
+        searchRow.add(search,BorderLayout.CENTER);
+        searchRow.add(ui.row(clearSearch,searchCount),BorderLayout.EAST);
+        center.add(ui.column(12,loginRow,searchRow),BorderLayout.NORTH);
+        search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener(){
+            public void insertUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+            public void removeUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+            public void changedUpdate(javax.swing.event.DocumentEvent e){filterGames();}
+        });
         list.setFont(ui.theme().font(Font.PLAIN,16));
         list.setBackground(ui.theme().colour("card"));
         list.setForeground(ui.theme().colour("text"));
@@ -211,6 +228,17 @@ public final class App implements AutoCloseable {
         });
     }
     private void authenticate(){call("auth",value->message("Waiting for Microsoft device authorization..."));}
+    private void filterGames(){
+        Game selected=list.getSelectedValue();
+        String query=search.getText().strip().toLowerCase(java.util.Locale.ROOT);
+        games.clear();
+        for(Game game:catalog){
+            if(game.name().toLowerCase(java.util.Locale.ROOT).contains(query))games.addElement(game);
+        }
+        if(selected!=null)list.setSelectedValue(selected,true);
+        searchCount.setText(games.size()+" / "+catalog.size()+" games");
+        updateControls();
+    }
     private void loadGames(){
         if(session!=null)return;
         message("Loading cloud game catalog...");
@@ -222,11 +250,11 @@ public final class App implements AutoCloseable {
                 if(id!=null&&!id.isBlank()&&name!=null&&!name.isBlank())entries.add(new Game(id,name));
             }
             entries.sort(Comparator.comparing(Game::name,String.CASE_INSENSITIVE_ORDER));
-            games.clear();for(Game entry:entries)games.addElement(entry);
+            catalog.clear();catalog.addAll(entries);filterGames();
             message(entries.size()+" playable Xbox Cloud titles.");
         });
     }
-    private void logout(){stopStream();call("logout",data->{games.clear();loginCode="";pairing.setText("Signed out");message("Signed out of Microsoft.");});}
+    private void logout(){stopStream();call("logout",data->{catalog.clear();filterGames();loginCode="";pairing.setText("Signed out");message("Signed out of Microsoft.");});}
     private void play(){
         if(session!=null||backend==null||list.getSelectedValue()==null)return;
         Game game=list.getSelectedValue();
