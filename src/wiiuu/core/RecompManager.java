@@ -15,7 +15,7 @@ public final class RecompManager {
     public static final String CATALOG = "https://raw.githubusercontent.com/Stoppedwumm-Studios/wii-uu-recomps-list/main/index.json";
     private static final long MAX_DOWNLOAD = 2L * 1024 * 1024 * 1024;
     private static final int MAX_ROM = 64 * 1024 * 1024;
-    private static final long CACHE_AGE = 24 * 60 * 60 * 1000L;
+    private static final long CACHE_AGE = 15 * 60 * 1000L;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
 
@@ -112,7 +112,7 @@ public final class RecompManager {
     }
 
     private Map<String,Object> catalog(Path home) throws IOException, InterruptedException {
-        Path cache = home.resolve("catalog.json");
+        Path cache = home.resolve("catalog-v2.json");
         if (Files.isRegularFile(cache) && System.currentTimeMillis() - Files.getLastModifiedTime(cache).toMillis() < CACHE_AGE) {
             try { return parse(Files.readString(cache)); } catch (IOException ignored) {}
         }
@@ -197,7 +197,13 @@ public final class RecompManager {
                 if (!platforms.isEmpty() && !platforms.contains(platform)) continue;
                 String modId = component(str(mod, "id"));
                 Path marker = working.resolve(".wiiuu-mod-" + modId);
-                if (Files.isRegularFile(marker)) continue; // don't overwrite user mod changes on later launches
+                Path modDir = working.resolve("mods");
+                List<String> required = new ArrayList<>();
+                for (Object file : MiniJson.array(mod.get("requiredFiles"))) {
+                    if (!(file instanceof String name)) throw new IOException("Invalid required mod file");
+                    required.add(component(name));
+                }
+                if (Files.isRegularFile(marker) && hasRequiredFiles(modDir, required)) continue;
                 progress.accept("Installing " + modId + "…");
                 Path archive = Files.createTempFile(parent, ".mod-", ".zip");
                 Path stage = Files.createTempDirectory(parent, ".mod-");
@@ -208,7 +214,8 @@ public final class RecompManager {
                     List<Path> payload;
                     try (var files = Files.list(stage)) { payload = files.filter(Files::isRegularFile).toList(); }
                     if (payload.isEmpty()) throw new IOException("No supported mod payload in " + modId);
-                    Path modDir = working.resolve("mods");
+                    if (!hasRequiredFiles(stage, required))
+                        throw new IOException("Missing required native mod payload in " + modId);
                     Files.createDirectories(modDir);
                     for (Path file : payload) {
                         Path dest = modDir.resolve(file.getFileName());
@@ -277,7 +284,11 @@ public final class RecompManager {
         } finally { if (p.isAlive()) p.destroyForcibly(); }
     }
 
-    /** For mods, flatten only requested container extensions; ignore Thunderstore metadata. */
+    static boolean hasRequiredFiles(Path directory, List<String> files) {
+        return files.stream().allMatch(name -> Files.isRegularFile(directory.resolve(name), LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /** For mods, flatten only requested payload extensions; ignore Thunderstore metadata. */
     static void extractZip(Path archive, Path root, List<Object> extensions) throws IOException {
         Path dest = root.toAbsolutePath().normalize();
         long total = 0;
