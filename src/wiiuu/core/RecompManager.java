@@ -60,6 +60,17 @@ public final class RecompManager {
         catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
+    /** A recipe can use either hash, but an independently known canonical SHA-1
+     * is authoritative when present: a user-supplied hash cannot make an
+     * incompatible ROM revision work with a native recomp. */
+    static boolean matchesRom(Map<String,Object> recipe, String sha1, String sha256) {
+        String expectedSha1 = MiniJson.string(recipe.get("romSha1"));
+        String expectedSha256 = MiniJson.string(recipe.get("romSha256"));
+        if (expectedSha1 != null && !expectedSha1.isBlank())
+            return expectedSha1.equalsIgnoreCase(sha1);
+        return expectedSha256 != null && expectedSha256.equalsIgnoreCase(sha256);
+    }
+
     private static byte[] readRom(Path path) throws IOException {
         if (path.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".zip")) {
             try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(path))) {
@@ -134,10 +145,11 @@ public final class RecompManager {
         byte[] rom;
         try { rom = readRom(game.path()); } catch (IOException e) { return null; }
         String sha1 = digest(rom, "SHA-1");
+        String sha256 = digest(rom, "SHA-256");
         Map<String,Object> index = catalog(home);
         for (Object value : MiniJson.array(index.get("games"))) {
             Map<String,Object> recipe = MiniJson.object(value);
-            if (!game.system().id().equals(recipe.get("system")) || !sha1.equalsIgnoreCase(String.valueOf(recipe.get("romSha1")))) continue;
+            if (!game.system().id().equals(recipe.get("system")) || !matchesRom(recipe, sha1, sha256)) continue;
             Map<String,Object> build = MiniJson.object(MiniJson.object(recipe.get("builds")).get(platform));
             if (build.isEmpty() || !"n64recomp-portable".equals(recipe.get("setup"))) return null;
             String id = component(str(recipe, "id"));
