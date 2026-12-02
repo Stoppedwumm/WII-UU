@@ -941,6 +941,7 @@ public final class SettingsScreen {
         r.add(new Link("Consoles and emulators", "Which consoles show, where their games are, and the program that plays them.",
                 () -> Systems.ALL.size() + " consoles", this::systemsPage));
         r.add(new Header("Playing"));
+        r.add(toggle("Recomp mode", "Automatically downloads native recompilations and their default mods for supported ROMs. Other games use your normal emulator.", "recomp.enabled", true, null));
         r.add(toggle("RetroArch mode", "Runs every console that has a RetroArch core in RetroArch.", "retroarch.enabled", false, null));
         String choccyWhy = wiiuu.core.Choccy.unavailable();
         r.add(new Toggle("Play with Choccy Milk", choccyWhy != null ? choccyWhy
