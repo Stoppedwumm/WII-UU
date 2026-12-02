@@ -47,6 +47,7 @@ public final class Launcher {
     /** whether WII-UU types keys for this game (the mappings only matter then) */
     private volatile java.util.function.Predicate<Game> typesKeys = g -> true;
     private final RetroArch retroArch;
+    private final RecompManager recomps = new RecompManager();
     /** the running game was started in RetroArch (so it reads RetroArch's key layout) */
     private volatile boolean inRetroArch;
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -464,6 +465,10 @@ public final class Launcher {
     }
 
     public synchronized void launch(Game game) throws LaunchException {
+        launch(game, false);
+    }
+
+    private synchronized void launch(Game game, boolean skipRecomp) throws LaunchException {
         if (isRunning()) throw new LaunchException(current.name() + " is already running");
         String lending = lendingTo.get();
         if (lending != null) throw new LaunchException("This WII-UU is playing a game for " + lending + " right now");
@@ -474,6 +479,10 @@ public final class Launcher {
                 throw new LaunchException("Bluetooth multiplayer requires Linux and a paired peer MAC address.");
             launchChoccy(game, request);
             return;
+        }
+        if (!skipRecomp && config.getBool("recomp.enabled", true) && RecompManager.candidate(game)) {
+            queueRecomp(game, request);
+            throw new LaunchException("Checking for a native recomp…", true);
         }
         if (!OpenBased.handles(game) && !Reactions.handles(game) && choccyFor(game)) {
             launchChoccy(game, request);
@@ -570,10 +579,85 @@ public final class Launcher {
         });
     }
 
+    /** Download/prepare outside the UI thread, respecting stop() and newer launch requests. */
+    private void queueRecomp(Game game, long request) {
+        Path home = config.userHome().resolve("recomps");
+        Thread t = new Thread(() -> {
+            RecompManager.Prepared prepared = null;
+            String problem = null;
+            try {
+                prepared = recomps.prepare(game, home, text -> {
+                    synchronized (Launcher.this) {
+                        if (request == launchRequest)
+                            for (Listener l : listeners) l.message(text);
+                    }
+                });
+            } catch (Exception e) {
+                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+                problem = e.getMessage();
+                System.out.println("[recomp] " + e);
+            }
+            synchronized (Launcher.this) {
+                if (request != launchRequest || isRunning()) return;
+                if (lendingTo.get() != null) {
+                    for (Listener l : listeners) l.message("This WII-UU is playing a game for another device");
+                    return;
+                }
+                if (prepared != null && config.getBool("recomp.enabled", true)) {
+                    try {
+                        startRecomp(game, prepared);
+                        return;
+                    } catch (IOException e) {
+                        problem = e.getMessage();
+                    }
+                }
+                if (problem != null)
+                    for (Listener l : listeners) l.message("Recomp unavailable (" + problem + "): using emulator");
+                try {
+                    launch(game, true);
+                } catch (LaunchException e) {
+                    for (Listener l : listeners) l.message(e.getMessage());
+                }
+            }
+        }, "recomp-setup");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void startRecomp(Game game, RecompManager.Prepared prepared) throws IOException {
+        List<String> cmd = new ArrayList<>();
+        if (LINUX && onPath("setsid") != null) cmd.add("setsid");
+        cmd.add(prepared.executable().toString());
+        Path log = config.logDir().resolve("recomp-" + game.system().id() + ".log");
+        Files.createDirectories(log.getParent());
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(prepared.directory().toFile())
+                .redirectErrorStream(true).redirectOutput(log.toFile());
+        Process p = pb.start();
+        flatpakApp = null;
+        macApp = null;
+        inRetroArch = false;
+        process = p;
+        current = game;
+        System.out.println("[recomp] " + game.name() + " with " + prepared.executable());
+        long startedAt = System.currentTimeMillis();
+        for (Listener l : listeners) l.started(game);
+        p.onExit().thenAccept(done -> {
+            synchronized (Launcher.this) {
+                if (process == done) {
+                    process = null;
+                    current = null;
+                }
+            }
+            int code = done.exitValue();
+            for (Listener l : listeners) l.exited(game, code,
+                    code != 0 && System.currentTimeMillis() - startedAt < 4000, log);
+        });
+    }
+
     private synchronized void retryLaunch(Game game, long request) {
         if (request != launchRequest) return;
         try {
-            launch(game);
+            launch(game, true);
         } catch (LaunchException e) {
             for (Listener l : listeners) l.message(e.getMessage());
         }
