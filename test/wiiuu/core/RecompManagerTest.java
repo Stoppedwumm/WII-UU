@@ -26,7 +26,7 @@ public final class RecompManagerTest {
                 "roms", List.of(Map.of("sha1", sha1, "region", "US"), Map.of("sha1", pal, "region", "PAL")),
                 "setup", "lighthouse", "builds", Map.of("windows-x64", Map.of("url", "example")));
         var index = Map.<String,Object>of("games", List.of(banjo, lighthouse));
-        check(RecompManager.compatibleRecipes(index, "n64", sha1, sha256, "windows-x64").size() == 2, "US has both ports");
+        check(RecompManager.compatibleRecipes(index, "n64", sha1, sha256, "windows-x64").equals(List.of(lighthouse, banjo)), "US has both ports with Lighthouse first");
         check(RecompManager.compatibleRecipes(index, "n64", pal, sha256, "windows-x64").equals(List.of(lighthouse)), "PAL selects Lighthouse only");
         check(RecompManager.compatibleRecipes(index, "n64", pal, sha256, "linux-arm64").isEmpty(), "unsupported host falls back");
         check(RecompManager.compatibleRecipes(index, "n64", "wrong", "wrong", "windows-x64").isEmpty(), "unknown ROM falls back");
