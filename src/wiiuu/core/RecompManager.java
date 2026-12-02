@@ -235,7 +235,9 @@ public final class RecompManager {
                     if (mod.containsKey("gamebananaId")) {
                         GameBananaFile file = gameBananaFile(str(mod, "gamebananaId"), selector);
                         download(file.url(), archive, null, true);
-                        if (file.name().toLowerCase(Locale.ROOT).endsWith(".zip")) extractZip(archive, stage, extensions);
+                        String lower = file.name().toLowerCase(Locale.ROOT);
+                        if (lower.endsWith(".zip")) extractZip(archive, stage, extensions);
+                        else if (lower.endsWith(".7z") || lower.endsWith(".rar")) extractAssetArchive(archive, stage, extensions);
                         else if (extensions.stream().anyMatch(ext -> file.name().toLowerCase(Locale.ROOT).endsWith("." + ext)))
                             Files.copy(archive, stage.resolve(component(file.name())));
                         else throw new IOException("Unsupported GameBanana archive; install O2R/OTR manually");
@@ -295,11 +297,11 @@ public final class RecompManager {
                 String url = MiniJson.string(file.get("_sDownloadUrl"));
                 if (name == null || url == null) continue;
                 String lower = name.toLowerCase(Locale.ROOT);
-                if (lower.endsWith(".zip") || lower.endsWith(".o2r") || lower.endsWith(".otr"))
+                if (lower.endsWith(".zip") || lower.endsWith(".7z") || lower.endsWith(".rar") || lower.endsWith(".o2r") || lower.endsWith(".otr"))
                     files.add(new GameBananaFile(name, url));
             }
         } catch (IllegalArgumentException e) { throw new IOException("Invalid GameBanana response", e); }
-        if (files.isEmpty()) throw new IOException("No supported ZIP/O2R/OTR download; download manually");
+        if (files.isEmpty()) throw new IOException("No supported ZIP/7z/RAR/O2R/OTR download; download manually");
         if (files.size() == 1) return files.get(0);
         List<Port> choices = new ArrayList<>();
         for (int i = 0; i < files.size(); i++) choices.add(new Port(Integer.toString(i), files.get(i).name()));
@@ -388,6 +390,44 @@ public final class RecompManager {
             if (!p.waitFor(5, java.util.concurrent.TimeUnit.MINUTES)) throw new IOException("Archive extraction timed out");
             if (p.exitValue() != 0) throw new IOException("Archive extraction failed: " + cmd.get(0));
         } finally { if (p.isAlive()) p.destroyForcibly(); }
+    }
+
+    /** Use libarchive's tar (Windows/macOS tar or Linux bsdtar) for non-ZIP mods.
+     * Extract to stdout, never let an untrusted archive create filesystem paths or symlinks. */
+    private static void extractAssetArchive(Path archive, Path dest, List<Object> extensions) throws IOException, InterruptedException {
+        String tool = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux") ? "bsdtar" : "tar";
+        Path listing = Files.createTempFile(dest.getParent(), ".mod-list-", ".txt");
+        try {
+            Process list = new ProcessBuilder(tool, "-tf", archive.toString()).redirectOutput(listing.toFile())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            try {
+                if (!list.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) || list.exitValue() != 0)
+                    throw new IOException("Archive listing failed; install libarchive/bsdtar or extract manually");
+            } finally { if (list.isAlive()) list.destroyForcibly(); }
+            if (Files.size(listing) > 1024 * 1024) throw new IOException("Archive listing too large");
+            long total = 0;
+            for (String entry : Files.readAllLines(listing)) {
+                String name = entry.replace('\\', '/');
+                if (name.startsWith("/") || name.contains(":") || name.startsWith("-") || Arrays.asList(name.split("/")).contains(".."))
+                    throw new IOException("Unsafe mod archive entry");
+                if (extensions.stream().noneMatch(ext -> name.toLowerCase(Locale.ROOT).endsWith("." + ext))) continue;
+                Path output = dest.resolve(Path.of(name).getFileName());
+                if (Files.exists(output)) throw new IOException("Duplicate asset filename");
+                Process extract = new ProcessBuilder(tool, "-xOf", archive.toString(), "--", entry)
+                        .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                try (InputStream input = extract.getInputStream(); OutputStream out = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
+                    byte[] buf = new byte[65536];
+                    int n;
+                    while ((n = input.read(buf)) != -1) {
+                        total += n;
+                        if (total > MAX_DOWNLOAD) throw new IOException("Expanded mod too large");
+                        out.write(buf, 0, n);
+                    }
+                    if (!extract.waitFor(60, java.util.concurrent.TimeUnit.SECONDS) || extract.exitValue() != 0)
+                        throw new IOException("Mod archive extraction failed");
+                } finally { if (extract.isAlive()) extract.destroyForcibly(); }
+            }
+        } finally { Files.deleteIfExists(listing); }
     }
 
     static boolean hasRequiredFiles(Path directory, List<String> files) {
