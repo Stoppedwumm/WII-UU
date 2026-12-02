@@ -59,9 +59,14 @@ public final class App implements AutoCloseable {
     private final javax.swing.Timer authTimer;
     private final ConcurrentHashMap<String,Double> buttons=new ConcurrentHashMap<>();
     private String loginCode="";
+    private static final String[] BIND_ACTIONS={"A","B","X","Y","DPadUp","DPadDown","DPadLeft","DPadRight","LeftShoulder","RightShoulder","LeftTrigger","RightTrigger","LeftThumb","RightThumb","Menu","View","Nexus","LeftThumbXAxis-","LeftThumbXAxis+","LeftThumbYAxis-","LeftThumbYAxis+","RightThumbXAxis-","RightThumbXAxis+","RightThumbYAxis-","RightThumbYAxis+"};
+    private static final int[] DEFAULT_KEYS={KeyEvent.VK_Z,KeyEvent.VK_X,KeyEvent.VK_A,KeyEvent.VK_S,KeyEvent.VK_UP,KeyEvent.VK_DOWN,KeyEvent.VK_LEFT,KeyEvent.VK_RIGHT,KeyEvent.VK_Q,KeyEvent.VK_W,KeyEvent.VK_1,KeyEvent.VK_2,KeyEvent.VK_3,KeyEvent.VK_4,KeyEvent.VK_ENTER,KeyEvent.VK_BACK_SPACE,KeyEvent.VK_HOME,KeyEvent.VK_F,KeyEvent.VK_H,KeyEvent.VK_T,KeyEvent.VK_G,KeyEvent.VK_J,KeyEvent.VK_L,KeyEvent.VK_I,KeyEvent.VK_K};
+    private final Path bindingsFile=config.userHome().resolve("crossmatcha-keybinds.properties");
+    private volatile Map<Integer,String> bindings=defaultBindings();
     private final KeyEventDispatcher keyboard=this::keyInput;
 
     private App() {
+        loadBindings();
         window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter(){public void windowClosing(WindowEvent e){close();}});
         window.setMinimumSize(new Dimension(690,490));
@@ -95,7 +100,9 @@ public final class App implements AutoCloseable {
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         center.add(ui.scrollPane(list),BorderLayout.CENTER);
         root.add(center,BorderLayout.CENTER);
-        JPanel footer=ui.column(10,ui.row(refresh,play,stop,audio),status);
+        JButton keybinds=ui.button("Controller keybinds");
+        keybinds.addActionListener(e->editBindings());
+        JPanel footer=ui.column(10,ui.row(refresh,play,stop,audio,keybinds),status);
         root.add(footer,BorderLayout.SOUTH);
         install.addActionListener(e->install());
         login.addActionListener(e->authenticate());
@@ -277,23 +284,83 @@ public final class App implements AutoCloseable {
         }catch(Exception error){message("Native RTC unavailable: "+error.getMessage());}
         updateControls();
     }
+    private static Map<Integer,String> defaultBindings(){
+        Map<Integer,String> result=new java.util.LinkedHashMap<>();
+        for(int i=0;i<BIND_ACTIONS.length;i++)result.put(DEFAULT_KEYS[i],BIND_ACTIONS[i]);
+        return Map.copyOf(result);
+    }
+    private void loadBindings(){
+        if(!Files.isRegularFile(bindingsFile))return;
+        java.util.Properties p=new java.util.Properties();
+        try(InputStream in=Files.newInputStream(bindingsFile)){
+            p.load(in);
+            Map<Integer,String> result=new java.util.LinkedHashMap<>();
+            for(String action:BIND_ACTIONS){
+                int key=Integer.parseInt(p.getProperty(action,"0"));
+                if(key>0 && result.putIfAbsent(key,action)!=null)throw new IOException("Duplicate key");
+            }
+            bindings=Map.copyOf(result);
+        }catch(Exception ignored){bindings=defaultBindings();}
+    }
+    private void editBindings(){
+        if(session!=null){message("Stop the stream before editing controller keybinds.");return;}
+        JDialog dialog=new JDialog(window,"Controller keybinds",true);
+        JPanel content=ui.page(new BorderLayout(12,12));
+        content.setBorder(BorderFactory.createEmptyBorder(18,18,18,18));
+        JPanel rows=ui.panel(new GridLayout(0,3,8,6));
+        Map<String,Integer> draft=new java.util.LinkedHashMap<>();
+        bindings.forEach((key,action)->draft.put(action,key));
+        Map<String,JButton> controls=new java.util.LinkedHashMap<>();
+        JLabel hint=ui.mutedLabel("Select a binding, then press a key. Each key maps to one action.");
+        for(String action:BIND_ACTIONS){
+            JLabel label=ui.label(action);
+            JButton capture=ui.button(draft.containsKey(action)?KeyEvent.getKeyText(draft.get(action)):"Unbound");
+            JButton clear=ui.button("Clear");
+            controls.put(action,capture);
+            capture.addActionListener(e->{
+                capture.setText("Press a key...");
+                KeyEventDispatcher listener=new KeyEventDispatcher(){
+                    public boolean dispatchKeyEvent(KeyEvent event){
+                        if(event.getID()!=KeyEvent.KEY_PRESSED)return false;
+                        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(this);
+                        int key=event.getKeyCode();
+                        if(key!=KeyEvent.VK_ESCAPE){
+                            draft.entrySet().removeIf(entry->entry.getValue()==key);
+                            draft.put(action,key);
+                        }
+                        controls.forEach((a,b)->b.setText(draft.containsKey(a)?KeyEvent.getKeyText(draft.get(a)):"Unbound"));
+                        return true;
+                    }
+                };
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(listener);
+                dialog.addWindowListener(new WindowAdapter(){public void windowClosed(WindowEvent e){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(listener);}});
+            });
+            clear.addActionListener(e->{draft.remove(action);capture.setText("Unbound");});
+            rows.add(label);rows.add(capture);rows.add(clear);
+        }
+        JButton reset=ui.button("Reset defaults"),cancel=ui.button("Cancel"),save=ui.primaryButton("Save");
+        reset.addActionListener(e->{draft.clear();defaultBindings().forEach((key,action)->draft.put(action,key));controls.forEach((a,b)->b.setText(KeyEvent.getKeyText(draft.get(a))));});
+        cancel.addActionListener(e->dialog.dispose());
+        save.addActionListener(e->{
+            java.util.Properties p=new java.util.Properties();
+            draft.forEach((action,key)->p.setProperty(action,Integer.toString(key)));
+            try{
+                Files.createDirectories(bindingsFile.getParent());
+                try(OutputStream out=Files.newOutputStream(bindingsFile)){p.store(out,"CrossMatcha controller keybinds");}
+                Map<Integer,String> next=new java.util.LinkedHashMap<>();
+                draft.forEach((action,key)->next.put(key,action));
+                bindings=Map.copyOf(next);buttons.clear();dialog.dispose();
+            }catch(IOException error){hint.setText("Could not save: "+error.getMessage());}
+        });
+        content.add(hint,BorderLayout.NORTH);
+        content.add(ui.scrollPane(rows),BorderLayout.CENTER);
+        content.add(ui.row(reset,cancel,save),BorderLayout.SOUTH);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setContentPane(content);dialog.setSize(650,560);dialog.setLocationRelativeTo(window);dialog.setVisible(true);
+    }
     private boolean keyInput(KeyEvent event) {
         if(closed || session==null || (!window.isActive() && !isStreamWindow(event)))return false;
-        String button=switch(event.getKeyCode()) {
-            case KeyEvent.VK_UP -> "DPadUp";
-            case KeyEvent.VK_DOWN -> "DPadDown";
-            case KeyEvent.VK_LEFT -> "DPadLeft";
-            case KeyEvent.VK_RIGHT -> "DPadRight";
-            case KeyEvent.VK_Z -> "A";
-            case KeyEvent.VK_X -> "B";
-            case KeyEvent.VK_A -> "X";
-            case KeyEvent.VK_S -> "Y";
-            case KeyEvent.VK_Q -> "LeftShoulder";
-            case KeyEvent.VK_W -> "RightShoulder";
-            case KeyEvent.VK_ENTER -> "Menu";
-            case KeyEvent.VK_BACK_SPACE -> "View";
-            default -> null;
-        };
+        String button=bindings.get(event.getKeyCode());
         if(button==null)return false;
         if(event.getID()==KeyEvent.KEY_PRESSED)buttons.put(button,1.0);
         else if(event.getID()==KeyEvent.KEY_RELEASED)buttons.remove(button);
@@ -309,7 +376,7 @@ public final class App implements AutoCloseable {
         Map<String,Object> frame=new java.util.LinkedHashMap<>();
         frame.put("GamepadIndex",0);
         for(String key:List.of("Nexus","Menu","View","A","B","X","Y","DPadUp","DPadDown","DPadLeft","DPadRight","LeftShoulder","RightShoulder","LeftThumb","RightThumb","LeftTrigger","RightTrigger",
-                "LeftThumbXAxis","LeftThumbYAxis","RightThumbXAxis","RightThumbYAxis"))frame.put(key,buttons.getOrDefault(key,0.0));
+                "LeftThumbXAxis","LeftThumbYAxis","RightThumbXAxis","RightThumbYAxis"))frame.put(key,key.endsWith("Axis")?buttons.getOrDefault(key+"+",0.0)-buttons.getOrDefault(key+"-",0.0):buttons.getOrDefault(key,0.0));
         return List.of(frame);
     }
     private void stopStream(){NativeRtcSession current=session;if(current!=null){current.close();message("Stopping native stream...");}}
