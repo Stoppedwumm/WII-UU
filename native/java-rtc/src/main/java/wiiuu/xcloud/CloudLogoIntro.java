@@ -168,7 +168,19 @@ final class CloudLogoIntro extends JComponent {
                 }finally{l.dispose();}
             }
         }finally{g.dispose();}
-        // Fade the complete scene, including the tunnel, to black.
+        // Optional host credit, in screen coordinates below the wordmark.
+        if(getClientProperty("wiiuu.cloud.logoCredit") instanceof String credit&&!credit.isBlank()){
+            Graphics2D label=(Graphics2D)graphics.create();
+            try{
+                label.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                float u=Math.min(w/640f,h/360f);
+                label.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,16).deriveFont(16f*u));
+                label.setComposite(AlphaComposite.SrcOver.derive((float)ease((ms-950)/400)));
+                label.setColor(new Color(0xbde9c9));
+                label.drawString(credit,(w-label.getFontMetrics().stringWidth(credit))/2f,h*.72f);
+            }finally{label.dispose();}
+        }
+        // Fade the complete scene, including the tunnel and credit, to black.
         if(ms>2050){Graphics2D end=(Graphics2D)graphics.create();try{end.setColor(new Color(0,0,0,(int)(255*ease((ms-2050)/450))));end.fillRect(0,0,w,h);}finally{end.dispose();}}
     }
     static void selfTest(){
@@ -184,8 +196,17 @@ final class CloudLogoIntro extends JComponent {
             int lit=0;
             for(int y=125;y<235;y++)for(int x=100;x<540;x++)if((image.getRGB(x,y)&0xffffff)>0x808080)lit++;
             if(lit<100)throw new AssertionError("Logo wordmark missing");
+            int[] withoutCredit=image.getRGB(100,240,440,28,null,0,440);
+            logo.putClientProperty("wiiuu.cloud.logoCredit","Powered by CrossMatcha");
+            logo.paintAt(g,640,360,LOGO_START+1450);
+            int[] withCredit=image.getRGB(100,240,440,28,null,0,440);
+            int changed=0;
+            for(int i=0;i<withCredit.length;i++)if(withCredit[i]!=withoutCredit[i])changed++;
+            if(changed<50)throw new AssertionError("CrossMatcha credit missing from cinematic");
             logo.paintAt(g,640,360,LENGTH_MS);
             if((image.getRGB(320,180)&0xffffff)!=0)throw new AssertionError("Logo does not fade to black");
+            for(int pixel:image.getRGB(100,240,440,28,null,0,440))
+                if((pixel&0xffffff)!=0)throw new AssertionError("Credit does not fade to black");
         }finally{g.dispose();}
     }
 }

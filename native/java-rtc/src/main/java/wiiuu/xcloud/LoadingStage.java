@@ -24,10 +24,12 @@ final class LoadingStage extends JPanel {
         Object font=loading.getClientProperty("wiiuu.cloud.logoFont");
         Object accent=loading.getClientProperty("wiiuu.cloud.logoAccent");
         Object painter=loading.getClientProperty("wiiuu.cloud.mascotPainter");
+        Object credit=loading.getClientProperty("wiiuu.cloud.logoCredit");
         remove(loading); // stops the mascot timer
         loading=null;
         intro=new CloudLogoIntro(font instanceof Font f?f:new Font(Font.SANS_SERIF,Font.BOLD,100),
                 accent instanceof Color c?c:new Color(0x58d4f4),this::showVideo,mascotPainter(painter));
+        intro.putClientProperty("wiiuu.cloud.logoCredit",credit);
         add(intro,BorderLayout.CENTER);
         revalidate();repaint();
     }
@@ -48,6 +50,7 @@ final class LoadingStage extends JPanel {
         try{
             SwingUtilities.invokeAndWait(()->{
                 JPanel mascot=new JPanel(),video=new JPanel();
+                mascot.putClientProperty("wiiuu.cloud.logoCredit","Powered by CrossMatcha");
                 LoadingStage stage=new LoadingStage(mascot,video);
                 stage.status("Provisioning");
                 if(stage.getComponentCount()!=1||stage.getComponent(0)!=mascot
@@ -58,6 +61,8 @@ final class LoadingStage extends JPanel {
                         ||mascot.getParent()!=null||stage.videoVisible())
                     throw new AssertionError("First video frame did not start logo");
                 CloudLogoIntro logo=stage.intro;
+                if(!"Powered by CrossMatcha".equals(logo.getClientProperty("wiiuu.cloud.logoCredit")))
+                    throw new AssertionError("Loading credit did not reach intro");
                 stage.status("Late status");
                 stage.showVideo();stage.showVideo();stage.beginIntro();
                 if(stage.getComponentCount()!=1||stage.getComponent(0)!=video||logo.getParent()!=null

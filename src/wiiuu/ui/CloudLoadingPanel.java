@@ -5,6 +5,7 @@ import java.awt.*;
 
 /** Lightweight idle animation using the same mascot as the main Wii-UU menu. */
 final class CloudLoadingPanel extends JComponent {
+    private static final String CROSSMATCHA_CREDIT="Powered by CrossMatcha";
     private final AnimatedMascot mascot;
     private final Timer timer;
     private final long started=System.nanoTime();
@@ -16,6 +17,7 @@ final class CloudLoadingPanel extends JComponent {
         // Pass the live menu wordmark styling across the optional RTC module boundary.
         putClientProperty("wiiuu.cloud.logoFont",MenuView.font(Font.BOLD,100f));
         putClientProperty("wiiuu.cloud.logoAccent",MenuView.ACCENT);
+        putClientProperty("wiiuu.cloud.logoCredit",CROSSMATCHA_CREDIT);
         // A separate mascot instance keeps the ident's timing independent of provisioning.
         AnimatedMascot identMascot=new Mascot();
         putClientProperty("wiiuu.cloud.mascotPainter",(java.util.function.BiConsumer<Graphics2D,float[]>)(g,p)->{
@@ -52,7 +54,10 @@ final class CloudLoadingPanel extends JComponent {
             mascot.paintWalking(g,x,235-Math.abs(stride)*2,46,stride);
             g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,20));
             g.setColor(new Color(0xeaf7ff));center(g,"Xbox Cloud Gaming",50);
+            g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,14));
+            g.setColor(new Color(0xbde9c9));center(g,CROSSMATCHA_CREDIT,73);
             g.setFont(new Font(Font.SANS_SERIF,Font.PLAIN,16));
+            g.setColor(new Color(0xeaf7ff));
             center(g,UiText.ellipsize(status,g.getFontMetrics(),590),286);
             for(int i=0;i<3;i++){
                 int alpha=70+(int)(185*(.5+.5*Math.sin(t*4-i*1.3)));
