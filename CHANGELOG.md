@@ -3,6 +3,23 @@
 What changed in each WII-UU release, newest first. WII-UU shows these notes after an update,
 in Settings > General > What's new, and before installing an update.
 
+## 2.2.4 (2026-12-03)
+**Recomp mode / native ports**
+- Automatically detect compatible ROMs using the native recomp catalog, verify ROM revisions and release checksums, and download and set up supported native ports. Normalize N64 ROM byte order and support SHA-1 and SHA-256 matching, including catalog-defined regional revisions.
+- Add a controller-, keyboard- and mouse-friendly native port selector directly in the WII-UU menu. Prefer Lighthouse when compatible; choose another supported port or the normal emulator instead. Recomp mode can be disabled in Playing settings.
+- Support Lighthouse setup with compatible regional ROMs and catalog-defined GameBanana mods, including asset archives in ZIP, 7z and RAR formats.
+- Validate required native mod payloads and repair incomplete installations, including missing native DLLs. Fall back to the emulator when native setup is unavailable.
+
+**CrossMatcha and Xbox Cloud Gaming**
+- Give CrossMatcha its own matcha-themed interface, loading identity and matching website, and add live catalog search with a clear button and result count.
+- Add a persistent controller keyboard-binding editor in standalone CrossMatcha. Apply bindings to the native stream, restrict input to the player window and clear held keys on focus loss.
+- Make the configured WII-UU keyboard and mouse controller bindings work with native RTC gameplay, not just the Chromium player.
+- Show a centered "Powered by CrossMatcha" credit on WII-UU's Xbox Cloud loading screen and animate it beneath the Wii-UU logo during the pre-game cinematic.
+
+**Distribution and testing**
+- Fix release archive support for CrossMatcha.jar.
+- Add regression coverage for native port selection, ROM matching, archive extraction, incomplete mod repair and the cloud loading-to-intro credit handover.
+
 ## 2.2.3 (2026-12-01)
 - Add CrossMatcha as a standalone Java-native Xbox Cloud Gaming app with shared WII-UU UI library, native RTC runtime, its own JAR, site page and launcher.
 - Allow native-only Xbox backend installation without downloading Chromium.
