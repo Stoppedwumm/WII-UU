@@ -23,7 +23,7 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
     private volatile boolean connected;
     private volatile int keys, motion, touchButtons;
     private volatile float lx, ly, rx, ry;
-    private volatile String touchLine = "t second 0 0 0";
+    private volatile String touchLine = "";
     private Image screen;
     private TextView status;
     private Presentation external;
@@ -54,7 +54,10 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
         displays.registerDisplayListener(this, ui);
     }
     private boolean hasController() {
-        for (int id : InputDevice.getDeviceIds()) if (Pad.fromController(InputDevice.getDevice(id).getSources())) return true;
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual() && Pad.fromController(device.getSources())) return true;
+        }
         return false;
     }
     @Override protected void onResume() { super.onResume(); restart(); }
@@ -65,7 +68,7 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
         if (workers != null) workers.shutdownNow();
         for (Socket s : sockets) try { s.close(); } catch (IOException ignored) {}
         sockets.clear(); changes.clear(); keys = motion = touchButtons = 0; lx = ly = rx = ry = 0;
-        touchLine = "t " + mode + " 0 0 0";
+        touchLine = "";
         if (external != null) { external.dismiss(); external = null; }
     }
     private void restart() {
@@ -94,11 +97,12 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
                 status.setText("Connected · " + mode + " · Back to disconnect"); attachDisplay(session, g);
             }});
             workers.execute(() -> video(session, mode, screen, g));
-            out.writeUTF(snapshot()); out.flush();
+            RemoteInputFilter filter = new RemoteInputFilter();
+            out.writeUTF(filter.changedTouches(snapshot())); out.flush();
             while (g == generation && !Thread.currentThread().isInterrupted()) {
                 // Event-driven snapshots preserve even taps shorter than one display frame.
                 String body = changes.poll(250, TimeUnit.MILLISECONDS);
-                out.writeUTF(body == null ? "" : body); out.flush();
+                out.writeUTF(body == null ? "" : filter.changedTouches(body)); out.flush();
             }
         } catch (Exception e) { failed(g, e); }
     }
