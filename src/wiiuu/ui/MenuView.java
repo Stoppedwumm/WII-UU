@@ -573,6 +573,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
         setOpaque(true);
+        MenuAudio.get().setOutput(config.get(wiiuu.core.AudioOutput.KEY, wiiuu.core.AudioOutput.DEFAULT));
         Sfx.setEnabled(config.getBool("ui.sounds", true));
         setThemeMode(config.get("ui.theme", "auto"));
         booting = config.getBool("ui.bootAnimation", true);

@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 
 import javax.imageio.ImageIO;
 import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
+import wiiuu.core.AudioOutput;
 import javax.sound.sampled.SourceDataLine;
 
 /**
@@ -131,8 +131,7 @@ final class Media {
             Process a = null;
             try {
                 AudioFormat fmt = new AudioFormat(44100, 16, 2, true, false);
-                l = AudioSystem.getSourceDataLine(fmt);
-                l.open(fmt, 44100 * 4 / 5);
+                l = AudioOutput.open(fmt, 44100 * 4 / 5);
                 a = new ProcessBuilder(ff, "-v", "error", "-nostdin", "-ss", ss, "-i", file.toString(), "-vn",
                         "-f", "s16le", "-ac", "2", "-ar", "44100", "-").redirectError(ProcessBuilder.Redirect.DISCARD).start();
             } catch (Exception e) {

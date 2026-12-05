@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
+import wiiuu.core.AudioOutput;
 import javax.sound.sampled.SourceDataLine;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
@@ -689,9 +689,8 @@ public final class ChoccyMilk {
     private void openAudio() {
         try {
             AudioFormat f = new AudioFormat(OUT_RATE, 16, 2, true, false);
-            SourceDataLine line = AudioSystem.getSourceDataLine(f);
             // ~100 ms: the sound card keeps the game's pace, with some room for a slow frame
-            line.open(f, (int) (OUT_RATE * 0.1) * 4);
+            SourceDataLine line = AudioOutput.open(overrides.get("wiiuu.audioOutput"), f, (int) (OUT_RATE * 0.1) * 4);
             line.start();
             audioBufferBytes = line.getBufferSize();
             audio = line;

@@ -84,6 +84,9 @@ WIIUU_CI_COMMAND_3
 find engine/src -name '*.java' > build/core-manager-sources.txt
 javac --release 17 -d build/installer-tests @build/core-manager-sources.txt test/wiiuu/core/CoreManagerTest.java
 java -Djava.awt.headless=true -cp build/installer-tests wiiuu.core.CoreManagerTest
+javac --release 17 -cp build/installer-tests -d build/installer-tests test/wiiuu/core/AudioOutputTest.java src/wiiuu/ui/LinuxAudioOutput.java test/wiiuu/ui/LinuxAudioOutputTest.java
+java -Djava.awt.headless=true -cp build/installer-tests wiiuu.core.AudioOutputTest
+java -Djava.awt.headless=true -cp build/installer-tests wiiuu.ui.LinuxAudioOutputTest
 WIIUU_CI_COMMAND_4
     run_check "Test native cloudflared bundle and relay boundary" bash -euo pipefail -s <<'WIIUU_CI_COMMAND_5'
 case "$RUNNER_OS/$RUNNER_ARCH" in

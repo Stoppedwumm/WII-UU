@@ -334,6 +334,8 @@ public final class Cores {
     /** Core options for Choccy Milk, including the selected N64 renderer and CPU. */
     public java.util.Map<String, String> choccyOptions(String systemId) {
         java.util.Map<String, String> o = new java.util.LinkedHashMap<>(ChoccyPicture.options(config, systemId));
+        String output = config.get(AudioOutput.KEY, AudioOutput.DEFAULT);
+        if (!output.isEmpty()) o.put("wiiuu.audioOutput", output);
         if (systemId.equals("nds")) {
             o.putAll(DsOnline.options(config));
             if (BluetoothLink.dsEnabled(config)) {

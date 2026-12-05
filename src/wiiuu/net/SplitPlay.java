@@ -1029,8 +1029,7 @@ public final class SplitPlay {
             javax.sound.sampled.SourceDataLine line;
             try {
                 javax.sound.sampled.AudioFormat f = new javax.sound.sampled.AudioFormat(48000, 16, 2, true, false);
-                line = javax.sound.sampled.AudioSystem.getSourceDataLine(f);
-                line.open(f, 48000 / 1000 * 120 * 4);                 // 120 ms
+                line = wiiuu.core.AudioOutput.open(f, 48000 / 1000 * 120 * 4); // 120 ms
                 byte[] lead = new byte[48000 / 1000 * 40 * 4];          // 40 ms of silence first: room for the network's jitter
                 line.write(lead, 0, lead.length);
                 line.start();
