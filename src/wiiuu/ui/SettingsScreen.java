@@ -30,6 +30,7 @@ import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
 
+import wiiuu.core.AudioOutput;
 import wiiuu.core.Changelog;
 import wiiuu.core.Config;
 import wiiuu.core.GameSystem;
@@ -820,7 +821,58 @@ public final class SettingsScreen {
         });
     }
 
+    private List<AudioOutput.Device> audioDevices = List.of(new AudioOutput.Device(AudioOutput.DEFAULT, "System default"));
+
+    private Page audioOutputPage() {
+        return new Page("Audio output device", () -> {
+            List<Row> r = new ArrayList<>();
+            audioDevices = AudioOutput.devices();
+            r.add(new Info("Menu music and sounds switch now. Choccy Milk and other built-in playback use the chosen device when started. External players use their own or the system output."));
+            String selected = config.get(AudioOutput.KEY, AudioOutput.DEFAULT);
+            if (audioDevices.stream().noneMatch(d -> d.id().equals(selected)))
+                r.add(new Info("The saved device is unavailable. WII-UU falls back to the system default until it can open it again."));
+            for (AudioOutput.Device device : audioDevices) {
+                r.add(new Action(device.label(), "Select this output.", () -> {
+                    config.set(AudioOutput.KEY, device.id().isEmpty() ? null : device.id());
+                    config.save();
+                    MenuAudio.get().setOutput(device.id());
+                    say("Audio output: " + device.label());
+                }, () -> device.id().equals(config.get(AudioOutput.KEY, AudioOutput.DEFAULT)) ? "Selected" : null, null));
+            }
+            r.add(new Action("Refresh devices", "Scan again after connecting headphones, HDMI or USB audio.", () -> {
+                MenuAudio.get().setOutput(config.get(AudioOutput.KEY, AudioOutput.DEFAULT));
+                reload(false);
+            }, null, null));
+            if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux")) {
+                r.add(new Link("Linux system output", "Change the system-wide PulseAudio / PipeWire output for external games and apps.",
+                        null, this::linuxAudioPage));
+            }
+            return r;
+        });
+    }
+
+    private Page linuxAudioPage() {
+        return new Page("Linux system output", () -> {
+            List<Row> r = new ArrayList<>();
+            r.add(new Info("This changes the operating system's default audio output, including other apps. External games may need restarting. WII-UU follows it when its own output is set to System default."));
+            List<LinuxAudioOutput.Sink> sinks = LinuxAudioOutput.sinks();
+            String current = LinuxAudioOutput.current();
+            if (sinks.isEmpty()) r.add(new Info("No PulseAudio / PipeWire outputs found. Install pactl or check your audio service."));
+            for (LinuxAudioOutput.Sink sink : sinks) {
+                r.add(new Action(sink.label(), "Make this the system-wide default output.", () -> {
+                    if (!LinuxAudioOutput.select(sink.id())) { say("Could not change system output"); return; }
+                    MenuAudio.get().setOutput(config.get(AudioOutput.KEY, AudioOutput.DEFAULT));
+                    say("System output: " + sink.label());
+                    reload(false);
+                }, () -> sink.id().equals(current) ? "Selected" : null, null));
+            }
+            r.add(new Action("Refresh devices", "Scan system audio outputs again.", () -> reload(false), null, null));
+            return r;
+        });
+    }
+
     private List<Row> lookRows() {
+        audioDevices = AudioOutput.devices();
         List<Row> r = new ArrayList<>();
         r.add(new Header("Look"));
         List<String> themeIds = new ArrayList<>(List.of("auto", "light", "dark"));
@@ -861,6 +913,9 @@ public final class SettingsScreen {
         r.add(toggle("WII-UU helper", "The little WII-UU in the corner of the menu and of Settings (the setup guide always has it).",
                 "ui.mascot", true, null));
         r.add(new Header("Sound"));
+        r.add(new Link("Audio output device", "Choose where WII-UU plays sound. Menu sound switches immediately.",
+                () -> AudioOutput.label(config.get(AudioOutput.KEY, AudioOutput.DEFAULT), audioDevices),
+                this::audioOutputPage));
         r.add(toggle("Menu music", "Music in the menu; it fades out while a game runs.", "ui.music", true,
                 () -> view.setMusicEnabled(config.getBool("ui.music", true))));
         List<MenuTracks.Track> tracks = new ArrayList<>(MenuTracks.all(musicFolder()));

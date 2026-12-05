@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
+import wiiuu.core.AudioOutput;
 import javax.sound.sampled.SourceDataLine;
 
 import wiiuu.screen.OwnSound;
@@ -46,6 +46,7 @@ final class MenuAudio {
     private final float[] scope = new float[4096];   // the music just played (mono), for the visualizer
     private int scopePos;
     private boolean broken;
+    private long outputRevision;
     private Thread thread;
 
     private record Voice(short[] pcm, float gain, int[] pos, boolean duck) {}
@@ -187,6 +188,16 @@ final class MenuAudio {
         }
     }
 
+    /** Reopen on the audio thread, including recovery after a failed device. */
+    void setOutput(String id) {
+        synchronized (lock) {
+            AudioOutput.select(id);
+            outputRevision++;
+            broken = false;
+            wake();
+        }
+    }
+
     private void wake() {
         if (thread == null || !thread.isAlive()) {
             thread = new Thread(this::run, "menu-audio");
@@ -207,9 +218,17 @@ final class MenuAudio {
         float[] mix = new float[BLOCK * 2], musicMix = new float[BLOCK * 2];
         long idleSince = 0;
         boolean phoneMakesMusic = false;
+        long revision = -1;
         try {
             while (true) {
                 synchronized (lock) {
+                    if (revision != outputRevision) {
+                        if (line != null) {
+                            line.close();
+                            line = null;
+                        }
+                        revision = outputRevision;
+                    }
                     if (!busy()) {
                         if (idleSince == 0) idleSince = System.currentTimeMillis();
                         if (line == null || System.currentTimeMillis() - idleSince > IDLE_CLOSE_MS) {
@@ -237,8 +256,7 @@ final class MenuAudio {
                 for (int i = 0; i < mix.length; i++) mix[i] += musicMix[i];
                 if (!phoneMakesMusic && OwnSound.wanted()) OwnSound.feed(mix, BLOCK, RATE);
                 if (line == null) {
-                    line = AudioSystem.getSourceDataLine(fmt);
-                    line.open(fmt, RATE / 20 * 4);              // 50 ms: effects stay snappy
+                    line = AudioOutput.open(fmt, RATE / 20 * 4); // 50 ms: effects stay snappy
                     line.start();
                 }
                 for (int i = 0; i < mix.length; i++) {
@@ -254,12 +272,18 @@ final class MenuAudio {
             Thread.currentThread().interrupt();
         } catch (Exception | LinkageError e) {
             synchronized (lock) {
-                broken = true;                                    // no audio device: stay quiet
-                for (Voice v : voices) v.pos()[0] = v.pcm().length;   // (speech counts as said)
-                voices.clear();
+                if (revision == outputRevision) {
+                    broken = true;                                    // no audio device: stay quiet
+                    for (Voice v : voices) v.pos()[0] = v.pcm().length; // (speech counts as said)
+                    voices.clear();
+                }
             }
         } finally {
             if (line != null) line.close();
+            synchronized (lock) {
+                thread = null;
+                if (revision != outputRevision) wake();
+            }
         }
     }
 
