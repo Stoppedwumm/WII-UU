@@ -272,7 +272,7 @@ public final class GamepadServer {
 
     private synchronized void saveClients() {
         Properties p = new Properties();
-        for (Client c : clients.values()) if (!c.controller && !c.remote) p.setProperty(c.id, c.player + "," + c.lastSeen);
+        for (Client c : clients.values()) if (!c.controller && !c.remote && !nativeSessions.contains(c.id)) p.setProperty(c.id, c.player + "," + c.lastSeen);
         try {
             Files.createDirectories(config.home());
             try (var out = Files.newOutputStream(clientsFile())) {
@@ -358,6 +358,8 @@ public final class GamepadServer {
      */
     private volatile Controllers controllers;
     private volatile Peers peers;
+    private NativeGamepadServer nativeGamepad;
+    private final Set<String> nativeSessions = ConcurrentHashMap.newKeySet();
     private final wiiuu.input.PadRemap remaps;
     private final XboxCloudPadBridge cloudPadBridge = new XboxCloudPadBridge();
 
@@ -603,6 +605,45 @@ public final class GamepadServer {
         http.setExecutor(pool);
         http.createContext("/", this::handle);
         http.start();
+        if (config.getBool("server.native", true)) {
+            try {
+                nativeGamepad = new NativeGamepadServer(config.getInt("server.nativePort", port + 1), new NativeGamepadServer.Host() {
+                    @Override public String pair(String supplied) throws IOException {
+                        if (requiresCode() && !code.equals(supplied)) throw new IOException("Wrong pairing code");
+                        synchronized (GamepadServer.this) {
+                            Client c = new Client(UUID.randomUUID().toString(), freePlayer(null));
+                            c.label = "Android GamePad";
+                            clients.put(c.id, c); nativeSessions.add(c.id); touch(c);
+                            host.padsChanged(connectedPads());
+                            return c.id;
+                        }
+                    }
+                    @Override public boolean active(String id) { return nativeSessions.contains(id); }
+                    @Override public void input(String id, String body) {
+                        Client c = clients.get(id);
+                        if (c != null) { touch(c); GamepadServer.this.input(c, body); }
+                    }
+                    @Override public NativeGamepadServer.Frame frame(String mode, long after) throws InterruptedException {
+                        ScreenStreamer.Frame f = screen == null ? null : screen.nextFrame(mode, after, 500);
+                        return f == null ? null : new NativeGamepadServer.Frame(f.seq(), f.jpeg());
+                    }
+                    @Override public void disconnect(String id) {
+                        nativeSessions.remove(id);
+                        Client c = clients.remove(id);
+                        if (c != null && c.player > 0) {
+                            router.releaseAll(c.player); cloudPadBridge.release(id);
+                            if (pads != null) pads.release(c.player);
+                            if (dsu != null) dsu.setConnected(c.player, false);
+                        }
+                        if (screen != null) screen.releaseTouch();
+                        host.padsChanged(connectedPads());
+                    }
+                });
+                System.out.println("[gamepad] native WGP1 TCP port " + nativeGamepad.port());
+            } catch (IOException | IllegalArgumentException e) {
+                System.err.println("[gamepad] native transport unavailable: " + e.getMessage());
+            }
+        }
         if (config.getBool("peers.enabled", true)) {
             peers = new Peers(config, new PeerHost(), port, wiiuu.Main.BUILD_VERSION);
             split = new SplitPlay(config, peers, new SplitPlay.Games() {
@@ -686,6 +727,7 @@ public final class GamepadServer {
     public void stop() {
         stopped = true;
         stopRelay();
+        if (nativeGamepad != null) nativeGamepad.close();
         if (peers != null) peers.stop();
         saveClients();
         if (http != null) http.stop(0);

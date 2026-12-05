@@ -12,7 +12,11 @@ set -eu
 cd "$(dirname "$0")"
 SDK=${ANDROID_HOME:-/opt/android-sdk}
 PLATFORM=$SDK/platforms/android-35/android.jar
-BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+if [ -n "${ANDROID_BUILD_TOOLS:-}" ]; then
+    BT=$SDK/build-tools/$ANDROID_BUILD_TOOLS
+else
+    BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+fi
 NDK=${ANDROID_NDK:-$(ls -d "$SDK"/android-ndk-* "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
 KS=${WIIUU_KEYSTORE:-$HOME/.wiiuu-android.keystore}
@@ -38,7 +42,7 @@ done
 echo "== resources"
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -o "$OUT/base.apk" "$OUT/res.zip" \
-    --version-name "$VN" --version-code "$VC" --min-sdk-version 26 --target-sdk-version 34
+    --replace-version --version-name "$VN" --version-code "$VC" --min-sdk-version 26 --target-sdk-version 34
 
 echo "== java"
 javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PLATFORM:$BT/core-lambda-stubs.jar" -encoding UTF-8 -d "$OUT/classes" $(find src -name '*.java')
@@ -56,4 +60,9 @@ if [ ! -f "$KS" ]; then
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$PASS" --ks-key-alias wiiuu --out "$OUT/WII-UU-Android.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$OUT/WII-UU-Android.apk"
+badging=$("$BT/aapt2" dump badging "$OUT/WII-UU-Android.apk" | head -n 1)
+case "$badging" in
+    *"versionCode='$VC' versionName='$VN'"*) ;;
+    *) echo "APK version does not match $VN ($VC): $badging" >&2; exit 1 ;;
+esac
 ls -la "$OUT/WII-UU-Android.apk"
