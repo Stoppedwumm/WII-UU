@@ -23,7 +23,7 @@ public final class CopyParty implements AutoCloseable {
     private volatile String status = "";
 
     public CopyParty(Path privateHome) {
-        this(privateHome, Path.of(System.getProperty("user.home"), "WII-UU"));
+        this(privateHome, Path.of(System.getProperty("user.home"), "WiiUU"));
     }
 
     CopyParty(Path privateHome, Path folder) {

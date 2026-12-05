@@ -3582,7 +3582,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                 : "A: Play   B: Back   L/R Page   + GamePad   \u2212 Refresh";
         if (refreshSelected()) {
             String sharing = actions.copyPartyStatus();
-            hint = sharing.isEmpty() ? "Tap: Refresh games   Hold 1s: Start copyparty (~/WII-UU)"
+            hint = sharing.isEmpty() ? "Tap: Refresh games   Hold 1s: Start copyparty (~/WiiUU)"
                     : sharing + "   |   Hold refresh to stop";
         }
         if (dockCount() > 8) hint += "   Dock: scroll or Left/Right (" + (dockStart() / 8 + 1) + "/" + ((dockCount() + 7) / 8) + ")";

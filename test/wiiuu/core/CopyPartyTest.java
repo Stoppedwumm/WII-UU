@@ -5,7 +5,7 @@ public final class CopyPartyTest {
     public static void main(String[] args) throws Exception {
         Path root = Files.createTempDirectory("copyparty-test");
         Path secret = Files.createDirectories(root.resolve(".wiiuu"));
-        Path roms = Files.createDirectories(root.resolve("WII-UU"));
+        Path roms = Files.createDirectories(root.resolve("WiiUU"));
         if (!CopyParty.checkedFolder(roms, secret).equals(roms.toRealPath())) throw new AssertionError("ROM root");
         String pw = CopyParty.newPassword();
         if (!pw.matches("[0-9a-f]{16}") || pw.equals(CopyParty.newPassword())) throw new AssertionError("session password");
