@@ -28,7 +28,7 @@ import java.util.zip.ZipInputStream;
 
 /** WII-UU's menu on Android: the consoles, their games, Settings; a game opens Choccy Milk ({@link GameActivity}). */
 public final class HomeActivity extends Activity implements HomeView.Host {
-    static final String VERSION = "1.0";
+    private AppUpdater updater;
 
     private final Library library = new Library();
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -40,6 +40,7 @@ public final class HomeActivity extends Activity implements HomeView.Host {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        updater = new AppUpdater(this);
         view = new HomeView(this, this, library);
         setContentView(view);
         view.requestFocus();
@@ -63,6 +64,7 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         super.onResume();
         fullscreen();
         refresh();
+        updater.resume();
     }
 
     @Override
@@ -170,6 +172,8 @@ public final class HomeActivity extends Activity implements HomeView.Host {
     public List<HomeView.Row> settings() {
         SharedPreferences p = Store.prefs(this);
         List<HomeView.Row> rows = new ArrayList<>();
+        rows.add(new HomeView.Row("Connect to WII-UU", "Native GamePad: handheld second screen and physical controls", null, this::connectConsole));
+        rows.add(new HomeView.Row("Check for updates", "Download and install the latest signed Android release", null, updater::check));
         rows.add(new HomeView.Row("Games folder", "roms/<console> in it; saves and BIOS files next to it",
                 () -> Store.root(this).getPath(), this::askAllFiles));
         rows.add(new HomeView.Row("Access to all files", "For a WiiUU folder in the main storage (copy games in over USB)",
@@ -194,8 +198,33 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         rows.add(new HomeView.Row("BIOS files", "Some consoles need them (PlayStation plays without)",
                 () -> Store.system(this).getPath(), null));
         rows.add(new HomeView.Row("About", "WII-UU for Android handhelds, with Choccy Milk",
-                () -> "WII-UU " + VERSION + " · Choccy Milk · " + CoreFiles.abi(), null));
+                () -> "WII-UU " + AppUpdater.version(this) + " · Choccy Milk · " + CoreFiles.abi(), null));
         return rows;
+    }
+
+    private void connectConsole() {
+        android.widget.LinearLayout fields = new android.widget.LinearLayout(this);
+        fields.setOrientation(android.widget.LinearLayout.VERTICAL);
+        android.widget.EditText address = new android.widget.EditText(this);
+        address.setSingleLine(true); address.setHint("Console IP or hostname");
+        address.setText(Store.prefs(this).getString("remote.host", "")); fields.addView(address);
+        android.widget.EditText port = new android.widget.EditText(this);
+        port.setSingleLine(true); port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        port.setHint("Native TCP port (HTTP port + 1)");
+        port.setText(Store.prefs(this).getString("remote.port", "8081")); fields.addView(port);
+        android.widget.EditText code = new android.widget.EditText(this);
+        code.setSingleLine(true); code.setHint("Pairing code shown on the console"); fields.addView(code);
+        new android.app.AlertDialog.Builder(this).setTitle("Connect to WII-UU").setView(fields)
+                .setNegativeButton("Cancel", null).setPositiveButton("Connect", (d,w) -> {
+                    try {
+                        int number = Integer.parseInt(port.getText().toString().trim());
+                        String host = address.getText().toString().trim();
+                        if (host.isEmpty() || number < 1 || number > 65535) throw new IllegalArgumentException();
+                        Store.prefs(this).edit().putString("remote.host",host).putString("remote.port",Integer.toString(number)).apply();
+                        startActivity(new Intent(this,RemoteActivity.class).putExtra("host",host).putExtra("port",number)
+                                .putExtra("code",code.getText().toString().trim()));
+                    } catch (IllegalArgumentException ex) { view.message("Invalid address", "Enter a host and TCP port from 1 to 65535.", -1); }
+                }).show();
     }
 
     private String coreCount() {
