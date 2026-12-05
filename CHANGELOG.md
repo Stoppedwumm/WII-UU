@@ -4,6 +4,12 @@ What changed in each WII-UU release, newest first. WII-UU shows these notes afte
 in Settings > General > What's new, and before installing an update.
 
 ## 2.2.4 (2026-12-03)
+**Android GamePad and updates**
+- Add a native Android remote GamePad with physical controller and touch input, second-screen video, and a TV presentation on supported secondary displays.
+- Add the paired WGP1 LAN transport with separate persistent TCP input/video sockets, latest-frame delivery, bounded messages and automatic controller release on disconnect/timeout.
+- Add in-app APK update checks, checksum/package/signing-key verification and Android's installation flow.
+- Build three-ABI APKs in the Android Actions workflow; publish the update channel from the default branch when a persistent signing key is configured. See android/README.md for setup and protocol details.
+
 **Recomp mode / native ports**
 - Automatically detect compatible ROMs using the native recomp catalog, verify ROM revisions and release checksums, and download and set up supported native ports. Normalize N64 ROM byte order and support SHA-1 and SHA-256 matching, including catalog-defined regional revisions.
 - Add a controller-, keyboard- and mouse-friendly native port selector directly in the WII-UU menu. Prefer Lighthouse when compatible; choose another supported port or the normal emulator instead. Recomp mode can be disabled in Playing settings.

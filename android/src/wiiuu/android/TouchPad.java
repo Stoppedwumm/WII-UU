@@ -13,7 +13,8 @@ import android.view.View;
  * top corners, Select / Start at the bottom. Several fingers at once; sliding between buttons works.
  */
 final class TouchPad extends View {
-    private final GameActivity game;
+    interface Sink { void changed(int buttons); }
+    private Sink sink;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
     private volatile int pressed;
@@ -22,9 +23,15 @@ final class TouchPad extends View {
     private static final String[] FACE_LABEL = {"A", "B", "X", "Y"};
 
     TouchPad(GameActivity game) {
-        super(game);
-        this.game = game;
+        this(game, () -> game.send(0));
     }
+
+    TouchPad(android.content.Context context, Runnable changed) {
+        super(context);
+        sink = value -> changed.run();
+    }
+
+    void setSink(Sink sink) { this.sink = sink; }
 
     int buttons() {
         return pressed;
@@ -73,6 +80,7 @@ final class TouchPad extends View {
     public boolean onTouchEvent(MotionEvent e) {
         int b = 0;
         int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && hit(e.getX(), e.getY()) == 0) return false;
         for (int i = 0; i < e.getPointerCount(); i++) {
             boolean lifted = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) && i == e.getActionIndex();
             if (action == MotionEvent.ACTION_CANCEL || lifted) continue;
@@ -80,7 +88,7 @@ final class TouchPad extends View {
         }
         if (b != pressed) {
             pressed = b;
-            game.send(0);
+            sink.changed(pressed);
             invalidate();
         }
         return true;
