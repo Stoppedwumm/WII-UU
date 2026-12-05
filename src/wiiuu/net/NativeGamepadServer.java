@@ -25,29 +25,39 @@ public final class NativeGamepadServer implements AutoCloseable {
     private final Semaphore slots = new Semaphore(24);
     private volatile boolean closed;
 
+    /** Receives sockets from the shared HTTP/native listener without binding a second port. */
+    public NativeGamepadServer(Host host) {
+        this.host = host; this.server = null;
+    }
     public NativeGamepadServer(int port, Host host) throws IOException {
         this.host = host;
         server = new ServerSocket(port);
         Thread accept = new Thread(this::accept, "native-gamepad-accept");
         accept.setDaemon(true); accept.start();
     }
-    public int port() { return server.getLocalPort(); }
+    public int port() { return server == null ? -1 : server.getLocalPort(); }
     private void accept() {
         while (!closed) {
             try {
                 Socket s = server.accept();
-                if (!slots.tryAcquire()) { s.close(); continue; }
-                sockets.add(s);
-                workers.execute(() -> serve(s));
+                accept(s, s.getInputStream());
             } catch (IOException e) { if (!closed) close(); }
         }
     }
-    private void serve(Socket s) {
+    public void accept(Socket s, InputStream input) throws IOException {
+        if (closed || !slots.tryAcquire()) { s.close(); return; }
+        sockets.add(s);
+        try { workers.execute(() -> serve(s, input)); }
+        catch (RejectedExecutionException e) {
+            sockets.remove(s); slots.release(); s.close();
+        }
+    }
+    private void serve(Socket s, InputStream input) {
         String session = null;
         boolean control = false;
         try (s) {
             s.setTcpNoDelay(true); s.setSoTimeout(2000);
-            DataInputStream in = new DataInputStream(s.getInputStream());
+            DataInputStream in = new DataInputStream(input);
             DataOutputStream out = new DataOutputStream(s.getOutputStream());
             if (in.readInt() != MAGIC) return;
             int type = in.readUnsignedByte();
@@ -92,7 +102,7 @@ public final class NativeGamepadServer implements AutoCloseable {
     }
     @Override public void close() {
         closed = true;
-        try { server.close(); } catch (IOException ignored) {}
+        try { if (server != null) server.close(); } catch (IOException ignored) {}
         for (Socket s : sockets) try { s.close(); } catch (IOException ignored) {}
         workers.shutdownNow();
     }

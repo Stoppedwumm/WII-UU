@@ -210,8 +210,8 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         address.setText(Store.prefs(this).getString("remote.host", "")); fields.addView(address);
         android.widget.EditText port = new android.widget.EditText(this);
         port.setSingleLine(true); port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        port.setHint("Native TCP port (HTTP port + 1)");
-        port.setText(Store.prefs(this).getString("remote.port", "8081")); fields.addView(port);
+        port.setHint("GamePad port (same as the browser)");
+        port.setText(Store.prefs(this).getString("remote.port", "8080")); fields.addView(port);
         android.widget.EditText code = new android.widget.EditText(this);
         code.setSingleLine(true); code.setHint("Pairing code shown on the console"); fields.addView(code);
         new android.app.AlertDialog.Builder(this).setTitle("Connect to WII-UU").setView(fields)

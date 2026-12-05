@@ -431,8 +431,12 @@ public final class Peers {
 
     /** /api/peer/...: true when it was one of these. */
     boolean handle(HttpExchange ex, String path) throws IOException {
+        return handle(ex, path, ex.getRemoteAddress().getAddress());
+    }
+
+    boolean handle(HttpExchange ex, String path, java.net.InetAddress remote) throws IOException {
         if (!path.startsWith("/api/peer/")) return false;
-        String from = ex.getRemoteAddress().getAddress().getHostAddress();
+        String from = remote.getHostAddress();
         if (path.equals("/api/peer/link")) {
             acceptLink(ex, from);
             return true;
