@@ -81,6 +81,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
         void refresh();
 
+        default void toggleCopyParty() {}
+        default String copyPartyStatus() { return ""; }
+
         void closeGame();
         default void embeddedInputChanged(boolean active) {}
         /** Active WII-UU-managed GamePads in their assigned player slots. */
@@ -1153,7 +1156,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         return switch (d) {
             case GAMEPAD -> "Your phone can be the GamePad. Scan the code!";
             case SETTINGS -> "Settings! I'll come with you.";
-            case REFRESH -> "Got new games? I'll go look for them.";
+            case REFRESH -> "Tap to refresh games. Hold to start or stop copyparty.";
             case POWER -> "Don't press that. Or do. I'm not your boss.";
         };
     }
@@ -1542,6 +1545,45 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     // ---- MenuActions --------------------------------------------------------------------
+
+    private final RefreshHold refreshHold = new RefreshHold();
+
+    private boolean refreshAvailable() {
+        return !modal() && settings == null && guide == null && !booting && intro == null
+                && !introPending && migration == null && nativePlugin == null && xcloudPanel == null
+                && embeddedApp == null && layoutEditor == null && boss == null && cinema == null
+                && !vizFull && idleGames == null;
+    }
+
+    private boolean refreshSelected() {
+        return inDock && dockSel == Dock.REFRESH.ordinal();
+    }
+
+    private long holdTime() { return System.nanoTime() / 1_000_000; }
+
+    private void beginRefresh(String source) {
+        if (refreshAvailable()) {
+            lastInput = System.currentTimeMillis();
+            refreshHold.begin(source, holdTime());
+        }
+    }
+
+    private void finishRefresh(String source) {
+        if (!refreshHold.is(source)) return;
+        if (!refreshAvailable()) { refreshHold.cancel(); return; }
+        if (refreshHold.tick(holdTime())) toggleCopyParty();
+        if (refreshHold.release(source)) refresh();
+    }
+
+    private void toggleCopyParty() {
+        Sfx.select();
+        actions.toggleCopyParty();
+        repaint();
+    }
+
+    public void showCopyPartyNotice(String text) {
+        showToast(text, 15000);
+    }
 
     private boolean modal() {
         return playing != null || showPad || confirmQuit || nativePortPicker != null;
@@ -1948,6 +1990,11 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     @Override
     public boolean pressed(int player, wiiuu.input.PadButton b, boolean down) {
         if (down) lastInput = System.currentTimeMillis();
+        String refreshSource = "pad:" + player + ":" + b;
+        if (!down && refreshHold.is(refreshSource)) {
+            finishRefresh(refreshSource);
+            return true;
+        }
         if (nativePortPicker != null) {
             // Let the router deliver normal A/B and direction navigation, but absorb other shortcuts.
             if (b == wiiuu.input.PadButton.HOME) { if (down) back(); return true; }
@@ -1984,6 +2031,11 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         }
         if (b == wiiuu.input.PadButton.X && canUnpinHomeFavorite()) {
             if (down) unpinHomeFavorite();
+            return true;
+        }
+        if (refreshAvailable() && (b == wiiuu.input.PadButton.MINUS
+                || (b == wiiuu.input.PadButton.A && refreshSelected()))) {
+            if (down) beginRefresh(refreshSource);
             return true;
         }
         if (guide == null || booting || intro != null) return false;
@@ -2051,6 +2103,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void keyReleased(KeyEvent e) {
+                if (refreshHold.is("key:" + e.getKeyCode())) {
+                    finishRefresh("key:" + e.getKeyCode());
+                    return;
+                }
                 if (boss != null) boss.key(e.getKeyCode(), false);
                 if (choccyScreen.showing() && playing != null) choccyKey(e.getKeyCode(), false);
             }
@@ -2124,13 +2180,19 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                     case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> navigate(1, 0);
                     case KeyEvent.VK_UP, KeyEvent.VK_W -> navigate(0, -1);
                     case KeyEvent.VK_DOWN, KeyEvent.VK_S -> navigate(0, 1);
-                    case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> activate();
+                    case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
+                        if (refreshAvailable() && refreshSelected()) beginRefresh("key:" + e.getKeyCode());
+                        else activate();
+                    }
                     case KeyEvent.VK_ESCAPE, KeyEvent.VK_BACK_SPACE -> back();
                     case KeyEvent.VK_PAGE_UP, KeyEvent.VK_Q -> page(-1);
                     case KeyEvent.VK_PAGE_DOWN, KeyEvent.VK_E -> page(1);
                     case KeyEvent.VK_F1 -> actions.openSettings();
                     case KeyEvent.VK_F2 -> toggleGamepadInfo();
-                    case KeyEvent.VK_F5 -> refresh();
+                    case KeyEvent.VK_F5 -> {
+                        if (refreshAvailable()) beginRefresh("key:" + e.getKeyCode());
+                        else refresh();
+                    }
                     case KeyEvent.VK_V -> toggleVisualizer();
                     case KeyEvent.VK_X -> unpinHomeFavorite();
                     case KeyEvent.VK_Y -> { if (!inDock) openGameAchievements(sel); }
@@ -2227,7 +2289,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                     if (dockRect(L, i).contains(e.getPoint())) {
                         inDock = true;
                         dockSel = i;
-                        activate();
+                        if (refreshSelected() && e.getButton() == MouseEvent.BUTTON1) beginRefresh("mouse");
+                        else activate();
+                        repaint();
                         return;
                     }
                 }
@@ -2246,6 +2310,20 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             }
 
             @Override
+            public void mouseReleased(MouseEvent e) {
+                if (e.getButton() == MouseEvent.BUTTON1 && refreshHold.is("mouse")) {
+                    if (dockRect(geom(), Dock.REFRESH.ordinal()).contains(e.getPoint())) finishRefresh("mouse");
+                    else refreshHold.cancel();
+                }
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (refreshHold.is("mouse") && !dockRect(geom(), Dock.REFRESH.ordinal()).contains(e.getPoint()))
+                    refreshHold.cancel();
+            }
+
+            @Override
             public void mouseMoved(MouseEvent e) {
                 if (nativePortPicker != null) return;
                 hoverAchievementGame(e.getX(), e.getY());
@@ -2257,6 +2335,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseExited(MouseEvent e) {
+                if (refreshHold.is("mouse")) refreshHold.cancel();
                 hoveredAchievementGame = null;
                 repaint();
             }
@@ -2288,6 +2367,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                 page(e.getWheelRotation() > 0 ? 1 : -1);
             }
         };
+        addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override public void focusLost(java.awt.event.FocusEvent e) { refreshHold.cancel(); }
+        });
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
         addMouseWheelListener(mouse);
@@ -2296,6 +2378,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     // ---- animation ----------------------------------------------------------------------
 
     private void tick() {
+        if (refreshHold.active()) {
+            if (!refreshAvailable()) refreshHold.cancel();
+            else if (refreshHold.tick(holdTime())) toggleCopyParty();
+        }
         if (layoutEditor != null || embeddedApp != null) return;
         if (migration != null) {
             if (migration.finished()) endMigration(migration, migration.result());
@@ -3494,8 +3580,13 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.setColor(TEXT_DIM);
         String hint = screen == Screen.HOME ? "A: Open   B: Back   L/R Page   + GamePad   \u2212 Refresh"
                 : "A: Play   B: Back   L/R Page   + GamePad   \u2212 Refresh";
+        if (refreshSelected()) {
+            String sharing = actions.copyPartyStatus();
+            hint = sharing.isEmpty() ? "Tap: Refresh games   Hold 1s: Start copyparty (~/WII-UU)"
+                    : sharing + "   |   Hold refresh to stop";
+        }
         if (dockCount() > 8) hint += "   Dock: scroll or Left/Right (" + (dockStart() / 8 + 1) + "/" + ((dockCount() + 7) / 8) + ")";
-        g.drawString(hint, L.w * 0.03f, L.h - L.dockH * 0.12f);
+        g.drawString(ellipsize(g, hint, L.w * 0.94f), L.w * 0.03f, L.h - L.dockH * 0.12f);
     }
 
     private void paintDockCursor(Graphics2D g) {

@@ -87,6 +87,9 @@ java -Djava.awt.headless=true -cp build/installer-tests wiiuu.core.CoreManagerTe
 javac --release 17 -cp build/installer-tests -d build/installer-tests test/wiiuu/core/AudioOutputTest.java src/wiiuu/ui/LinuxAudioOutput.java test/wiiuu/ui/LinuxAudioOutputTest.java
 java -Djava.awt.headless=true -cp build/installer-tests wiiuu.core.AudioOutputTest
 java -Djava.awt.headless=true -cp build/installer-tests wiiuu.ui.LinuxAudioOutputTest
+javac --release 17 -d build/installer-tests src/wiiuu/core/CopyParty.java src/wiiuu/ui/RefreshHold.java test/wiiuu/core/CopyPartyTest.java test/wiiuu/ui/RefreshHoldTest.java
+java -Djava.awt.headless=true -cp build/installer-tests wiiuu.core.CopyPartyTest
+java -Djava.awt.headless=true -cp build/installer-tests wiiuu.ui.RefreshHoldTest
 WIIUU_CI_COMMAND_4
     run_check "Test native cloudflared bundle and relay boundary" bash -euo pipefail -s <<'WIIUU_CI_COMMAND_5'
 case "$RUNNER_OS/$RUNNER_ARCH" in
