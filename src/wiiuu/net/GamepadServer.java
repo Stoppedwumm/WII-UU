@@ -359,6 +359,7 @@ public final class GamepadServer {
     private volatile Controllers controllers;
     private volatile Peers peers;
     private NativeGamepadServer nativeGamepad;
+    private SharedGamepadPort sharedPort;
     private final Set<String> nativeSessions = ConcurrentHashMap.newKeySet();
     private final wiiuu.input.PadRemap remaps;
     private final XboxCloudPadBridge cloudPadBridge = new XboxCloudPadBridge();
@@ -601,13 +602,16 @@ public final class GamepadServer {
         });
         // send small packets (button replies, frame headers) at once instead of waiting to batch them
         System.setProperty("sun.net.httpserver.nodelay", "true");
-        http = HttpServer.create(new InetSocketAddress(port), 0);
+        http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         http.setExecutor(pool);
-        http.createContext("/", this::handle);
+        http.createContext("/", ex -> {
+            try { handle(ex, false, sharedPort.origin(ex.getRemoteAddress()).getAddress()); }
+            catch (IOException e) { ex.close(); }
+        });
         http.start();
         if (config.getBool("server.native", true)) {
             try {
-                nativeGamepad = new NativeGamepadServer(config.getInt("server.nativePort", port + 1), new NativeGamepadServer.Host() {
+                nativeGamepad = new NativeGamepadServer(new NativeGamepadServer.Host() {
                     @Override public String pair(String supplied) throws IOException {
                         if (requiresCode() && !code.equals(supplied)) throw new IOException("Wrong pairing code");
                         synchronized (GamepadServer.this) {
@@ -639,11 +643,21 @@ public final class GamepadServer {
                         host.padsChanged(connectedPads());
                     }
                 });
-                System.out.println("[gamepad] native WGP1 TCP port " + nativeGamepad.port());
-            } catch (IOException | IllegalArgumentException e) {
+            } catch (IllegalArgumentException e) {
                 System.err.println("[gamepad] native transport unavailable: " + e.getMessage());
             }
         }
+        try {
+            sharedPort = new SharedGamepadPort(port, http.getAddress(),
+                    nativeGamepad == null ? null : nativeGamepad::accept);
+            this.port = port = sharedPort.port();
+            sharedPort.start();
+        } catch (IOException e) {
+            http.stop(0);
+            if (nativeGamepad != null) nativeGamepad.close();
+            throw e;
+        }
+        System.out.println("[gamepad] HTTP" + (nativeGamepad == null ? "" : " and native WGP1") + " TCP port " + port);
         if (config.getBool("peers.enabled", true)) {
             peers = new Peers(config, new PeerHost(), port, wiiuu.Main.BUILD_VERSION);
             split = new SplitPlay(config, peers, new SplitPlay.Games() {
@@ -727,6 +741,7 @@ public final class GamepadServer {
     public void stop() {
         stopped = true;
         stopRelay();
+        if (sharedPort != null) sharedPort.close();
         if (nativeGamepad != null) nativeGamepad.close();
         if (peers != null) peers.stop();
         saveClients();
@@ -788,6 +803,10 @@ public final class GamepadServer {
     private void handle(HttpExchange ex) throws IOException { handle(ex, false); }
 
     private void handle(HttpExchange ex, boolean relayed) throws IOException {
+        handle(ex, relayed, ex.getRemoteAddress().getAddress());
+    }
+
+    private void handle(HttpExchange ex, boolean relayed, InetAddress remote) throws IOException {
         try (ex) {
             String path = ex.getRequestURI().getPath();
             String method = ex.getRequestMethod();
@@ -800,7 +819,7 @@ public final class GamepadServer {
                 case "/api/hello" -> hello(ex);
                 default -> {
                     Peers pr = peers;
-                    if (pr != null && pr.handle(ex, path)) return;
+                    if (pr != null && pr.handle(ex, path, remote)) return;
                     if (!path.startsWith("/api/")) {
                         send(ex, 404, "text/plain", "not found".getBytes(StandardCharsets.UTF_8));
                         return;

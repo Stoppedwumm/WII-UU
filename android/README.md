@@ -5,13 +5,13 @@ Android 8+ handheld/phone app, including local Choccy Milk emulation and a nativ
 ## Connect to a PC or WII-UU console
 
 1. Update WII-UU on the host as well as the Android app. Start its GamePad server.
-2. On Android, open **Settings → Connect to WII-UU**. Enter the console's LAN IP/hostname, native TCP port (default **8081**, HTTP port + 1), and the pairing code shown on the console.
+2. On Android, open **Settings → Connect to WII-UU**. Enter the console's LAN IP/hostname, GamePad port (the **same port as the browser**, default **8080**), and the pairing code shown on the console.
 3. Launch the game on the console. Android shows its **second** screen; the console continues to show the TV screen. Physical handheld/gamepad buttons, both sticks, triggers and touchscreen input go to the console's existing input router, virtual controllers and DSU integration. Back disconnects.
 4. For a dual-screen Android handheld or attached monitor, Android automatically opens the **TV** view on the first display exposed as a presentation display, leaving the second screen on the app's display. Hardware must expose the second display through Android's DisplayManager; ordinary mirrored displays cannot show an independent image. **Switch TV / second screen** selects the handheld view and retries a failed connection.
 
 Phones without a gamepad get multitouch buttons; touches starting outside the button areas reach the streamed screen. The video keeps its aspect ratio, with touch coordinates mapped to the picture rather than its black bars. The host needs screen streaming enabled and the usual permissions/backends for the game being played. The native transport currently carries JPEG video and input; audio stays on the console. It does not replace the game library/launcher UI: launch games on the console.
 
-The host settings in `config.properties` are `server.native=true` and `server.nativePort=8081` (if omitted, HTTP port + 1). Allow that TCP port through the LAN firewall. HTTP/browser clients continue to work independently. Native mode is a direct **trusted LAN** connection, not an internet relay; its pairing and traffic are not encrypted. Do not forward the native port to the internet. Use a private VPN for remote access.
+The host settings in `config.properties` are `server.native=true` and `server.port=8080`. HTTP/browser and native clients share this single public TCP port: WII-UU detects the WGP1 handshake or HTTP request on each connection. If your browser GamePad is on port 8081, enter 8081 in Android as well. Older `server.nativePort` settings are ignored; there is no separate native listening port. Previously saved Android port values are kept, so change them to match the browser's port if needed. Allow the shared port through the LAN firewall. HTTPS retains its existing separate port. Native mode is a direct **trusted LAN** connection, not an internet relay; its pairing and traffic are not encrypted. Do not forward the native port to the internet. Use a private VPN for remote access.
 
 ## Updates and CI signing
 
@@ -39,7 +39,7 @@ Install platform 35, build-tools 35.0.0 and the NDK first. Output: `android/buil
 
 ## WGP1 native protocol
 
-Big-endian Java DataInput/DataOutput encoding; text uses length-prefixed **modified UTF-8** (`writeUTF`), with limits checked before allocation. Each TCP connection starts with magic `0x57475031` (`WGP1`), then one type byte:
+Big-endian Java DataInput/DataOutput encoding; text uses length-prefixed **modified UTF-8** (`writeUTF`), with limits checked before allocation. Native TCP connections use the same public port as HTTP. Each native connection starts with magic `0x57475031` (`WGP1`), then one type byte:
 
 | Type | Client handshake | Server reply | Following messages |
 | --- | --- | --- | --- |
@@ -54,6 +54,7 @@ Protocol regression tests (JDK 17+):
 
 ```sh
 mkdir -p build/native-pad-tests
-javac --release 17 -d build/native-pad-tests src/wiiuu/net/NativeGamepadServer.java test/wiiuu/net/NativeGamepadServerTest.java
+javac --release 17 -d build/native-pad-tests src/wiiuu/net/NativeGamepadServer.java src/wiiuu/net/SharedGamepadPort.java test/wiiuu/net/NativeGamepadServerTest.java test/wiiuu/net/SharedGamepadPortTest.java
 java -cp build/native-pad-tests wiiuu.net.NativeGamepadServerTest
+java -cp build/native-pad-tests wiiuu.net.SharedGamepadPortTest
 ```

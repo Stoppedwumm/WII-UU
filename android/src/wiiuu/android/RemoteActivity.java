@@ -36,7 +36,7 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         address = getIntent().getStringExtra("host"); code = getIntent().getStringExtra("code");
-        port = getIntent().getIntExtra("port", 8081);
+        port = getIntent().getIntExtra("port", 8080);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         status = new TextView(this); status.setTextColor(Color.WHITE); root.addView(status);
         Button switchScreen = new Button(this); switchScreen.setText("Switch TV / second screen");

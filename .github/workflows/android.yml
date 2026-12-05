@@ -37,6 +37,8 @@ jobs:
           mkdir -p build/native-pad-tests
           javac --release 17 -d build/native-pad-tests src/wiiuu/net/NativeGamepadServer.java test/wiiuu/net/NativeGamepadServerTest.java
           java -cp build/native-pad-tests wiiuu.net.NativeGamepadServerTest
+          javac --release 17 -cp build/native-pad-tests -d build/native-pad-tests src/wiiuu/net/SharedGamepadPort.java test/wiiuu/net/SharedGamepadPortTest.java
+          java -cp build/native-pad-tests wiiuu.net.SharedGamepadPortTest
           javac --release 17 -d build/native-pad-tests android/src/wiiuu/android/RemoteInputFilter.java android/test/RemoteInputFilterTest.java
           java -cp build/native-pad-tests wiiuu.android.RemoteInputFilterTest
       - name: Build APK and update manifest
