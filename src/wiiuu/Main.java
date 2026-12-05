@@ -50,6 +50,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     public static final String BUILD_VERSION = wiiuu.core.BuildInfo.version();
 
     private final Config config;
+    private final wiiuu.core.CopyParty copyParty;
     private final Library library;
     private final Launcher launcher;
     private final wiiuu.core.OpenBased openBased;
@@ -100,6 +101,8 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
 
     private Main(Config config) {
         this.config = config;
+        this.copyParty = new wiiuu.core.CopyParty(config.home());
+        Runtime.getRuntime().addShutdownHook(new Thread(copyParty::close, "copyparty-cleanup"));
         this.library = new Library(config);
         this.launcher = new Launcher(config);
         this.openBased = new wiiuu.core.OpenBased(config, library);
@@ -883,6 +886,16 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         if (vpads != null) vpads.stop();
         System.exit(0);
     }
+
+    @Override
+    public void toggleCopyParty() {
+        copyParty.toggle(message -> SwingUtilities.invokeLater(() -> {
+            if (view != null) view.showCopyPartyNotice(message);
+        }));
+    }
+
+    @Override
+    public String copyPartyStatus() { return copyParty.status(); }
 
     @Override
     public void refresh() {
