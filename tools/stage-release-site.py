@@ -71,6 +71,39 @@ def stage(root, release, beta):
     return downloads / name
 
 
+def stage_android(root, releases):
+    """Stage the latest Android APK and update feed together from a versioned release."""
+    sources = []
+    for beta in (False, True):
+        release = select(releases, beta)
+        if release is None:
+            continue
+        assets = {asset['name']: asset['browser_download_url'] for asset in release['assets']}
+        if 'WII-UU-Android.apk' not in assets or 'android-update.json' not in assets:
+            continue
+        feed = json.loads(fetch(assets['android-update.json']))
+        code = feed.get('versionCode')
+        digest = feed.get('sha256', '')
+        if not isinstance(code, int) or code < 1 or not re.fullmatch(r'[0-9a-f]{64}', digest):
+            raise ValueError(f"{release['tag_name']}: invalid Android update manifest")
+        sources.append((code, release, feed, assets))
+    if not sources:
+        return
+
+    _, release, feed, assets = max(sources, key=lambda source: source[0])
+    apk = fetch(assets['WII-UU-Android.apk'])
+    if hashlib.sha256(apk).hexdigest() != feed['sha256']:
+        raise ValueError(f"{release['tag_name']}: Android APK checksum mismatch")
+
+    update_dir = root / 'android'
+    download_dir = root / 'download'
+    update_dir.mkdir(parents=True, exist_ok=True)
+    download_dir.mkdir(parents=True, exist_ok=True)
+    (update_dir / 'WII-UU-Android.apk').write_bytes(apk)
+    (update_dir / 'android-update.json').write_text(json.dumps(feed, indent=2) + '\n')
+    shutil.copyfile(update_dir / 'WII-UU-Android.apk', download_dir / 'WII-UU-Android.apk')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('releases', type=Path)
@@ -103,6 +136,7 @@ def main():
                 if '-' in manifest['version'].split('+')[0]:
                     raise ValueError('Refusing a beta stable feed')
                 keep.add(args.root / 'download' / f'WII-UU-{manifest["version"]}.zip')
+    stage_android(args.root, releases)
     for directory in [args.root / 'download', args.root / 'beta/download']:
         for old in directory.glob('WII-UU-*.zip'):
             if old.name != 'WII-UU-latest.zip' and old not in keep:

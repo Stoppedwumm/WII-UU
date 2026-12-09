@@ -15,16 +15,11 @@ The host settings in `config.properties` are `server.native=true` and `server.po
 
 ## Updates and CI signing
 
-**Settings → Check for updates** reads `android-update.json` and the APK from the repository's `android-latest` release. It compares Android's installed version code, asks before downloading, verifies SHA-256, package identity, version and the existing signing certificate, then opens Android's installer. If necessary it first opens Android's permission screen for installing from WII-UU. Android always confirms installation. A download/check failure leaves the installed app intact.
+**Settings → Check for updates** reads `android-update.json` and the APK from `https://wiiuu.stoppedwumm.net/android/`. It compares Android's installed version code, asks before downloading, verifies SHA-256, package identity, version and the existing signing certificate, then opens Android's installer. If necessary it first opens Android's permission screen for installing from WII-UU. Android always confirms installation. A download/check failure leaves the installed app intact.
 
-The **Android** Actions workflow builds all three supported ABIs on Android changes, pull requests and manual dispatch, tests the native protocol and uploads an APK artifact. It uses platform 35, build-tools 35.0.0, NDK 27.2.12479018 and JDK 21. CI versions are `1.1.RUN.ATTEMPT`, with monotonically increasing version codes `10000 + RUN*100 + ATTEMPT` (keep this numbering if moving/replacing the workflow).
+The regular **Build** workflow now builds Android alongside desktop WII-UU on every push, pull request and manual build. It tests the native protocol, produces an APK artifact, and attaches the APK and SHA-256 update manifest to published versioned releases. Website staging takes the newest Android APK from the published stable/beta releases and updates both `/download/WII-UU-Android.apk` and `/android/android-update.json` in the same GitHub Pages deployment. No custom GitHub Actions variables or secrets are required **for building and publishing**. The toolchain is Android platform 35, build-tools 35.0.0 and NDK 27.2.12479018. APK versions use `1.1.RUN.ATTEMPT` and version codes `10000 + RUN*100 + ATTEMPT` (where RUN is the **Build** workflow's run number).
 
-To publish installable updates, configure these repository Actions secrets:
-
-- `WIIUU_ANDROID_KEYSTORE_BASE64`: base64 of the **existing release keystore** containing alias `wiiuu`.
-- `WIIUU_ANDROID_KEYSTORE_PASS`: its password (key password must match).
-
-Only builds of the default branch with these secrets publish the APK and checksum feed to `android-latest`. PR/other-branch builds and builds without a configured key produce artifact-only APKs using a temporary key. They cannot update an installation signed with another key. Preserve the release keystore and use the original one for users who already installed a locally built APK; Android cannot update across signing keys. No signing material is committed or uploaded as an artifact. Feed/APK replacement is not atomic; a checksum mismatch during publication is safe to retry.
+**Android signing limitation:** Without a persistently protected signing key, each hosted runner generates a new temporary signing key, so new APKs cannot update existing installations in place. The website and its checksum feed will update automatically, but Android may require a manual uninstall/reinstall to move to a newly built APK. Back up app data and saves before uninstalling. A genuine in-app update channel must reuse one secure signing certificate across builds, which requires a persistent protected keystore (for example an Actions secret or a signing service). Do not commit the signing private key to a public repository.
 
 ## Local build
 

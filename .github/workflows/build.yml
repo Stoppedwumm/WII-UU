@@ -105,6 +105,56 @@ jobs:
           echo "VERSION=$v" >> "$GITHUB_ENV"
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK and NDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+
+      - name: Build Android APK and update manifest
+        shell: bash
+        run: |
+          # Uses only built-in GitHub run metadata, no custom variables/secrets.
+          VERSION_CODE="$((10000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" \
+          VERSION_NAME="1.1.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+          ANDROID_BUILD_TOOLS="35.0.0" \
+          sh android/build-android.sh
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          code = 10000 + int(os.environ['GITHUB_RUN_NUMBER']) * 100 + int(os.environ['GITHUB_RUN_ATTEMPT'])
+          name = '1.1.' + os.environ['GITHUB_RUN_NUMBER'] + '.' + os.environ['GITHUB_RUN_ATTEMPT']
+          apk = Path('android/build/WII-UU-Android.apk')
+          feed = {'versionCode': code, 'versionName': name,
+                  'sha256': hashlib.sha256(apk.read_bytes()).hexdigest()}
+          apk.with_name('android-update.json').write_text(json.dumps(feed, indent=2) + '\n')
+          PY
+
+      - name: Test Android GamePad protocol
+        shell: bash
+        run: |
+          mkdir -p build/native-pad-tests
+          javac --release 17 -d build/native-pad-tests src/wiiuu/net/NativeGamepadServer.java test/wiiuu/net/NativeGamepadServerTest.java
+          java -cp build/native-pad-tests wiiuu.net.NativeGamepadServerTest
+          javac --release 17 -cp build/native-pad-tests -d build/native-pad-tests src/wiiuu/net/SharedGamepadPort.java test/wiiuu/net/SharedGamepadPortTest.java
+          java -cp build/native-pad-tests wiiuu.net.SharedGamepadPortTest
+          javac --release 17 -d build/native-pad-tests android/src/wiiuu/android/RemoteInputFilter.java android/test/RemoteInputFilterTest.java
+          java -cp build/native-pad-tests wiiuu.android.RemoteInputFilterTest
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WII-UU-Android
+          path: |
+            android/build/WII-UU-Android.apk
+            android/build/android-update.json
+          if-no-files-found: error
+
       - name: Run unified test suite
         shell: bash
         run: bash tools/ci-tests.sh build
@@ -153,8 +203,15 @@ jobs:
           if [ "$CHANNEL" = stable ]; then flags=(--latest); fi
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" "dist/WII-UU-$VERSION.zip" build/release-feed/version.json \
+              android/build/WII-UU-Android.apk android/build/android-update.json \
               CHANGELOG.md build/WII-UU-Reactions.jar --target "$GITHUB_SHA" \
               --title "WII-UU $VERSION" --generate-notes "${flags[@]}"
+          else
+            # Repair incomplete old releases without replacing already published APKs.
+            assets="$(gh release view "$tag" --json assets --jq '.assets[].name')"
+            if ! grep -Fxq 'WII-UU-Android.apk' <<< "$assets" && ! grep -Fxq 'android-update.json' <<< "$assets"; then
+              gh release upload "$tag" android/build/WII-UU-Android.apk android/build/android-update.json
+            fi
           fi
 
       - name: Assemble stable and beta website channels from published releases

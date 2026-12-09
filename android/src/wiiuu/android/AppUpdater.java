@@ -14,7 +14,7 @@ import java.util.Arrays;
 
 /** Explicit APK updates from the Android release channel, verified before Android's installer opens. */
 final class AppUpdater {
-    private static final String RELEASE = "https://github.com/Stoppedwumm/WII-UU/releases/download/android-latest/";
+    private static final String RELEASE = "https://wiiuu.stoppedwumm.net/android/";
     private final Activity activity;
     private File pending;
     private volatile boolean busy;
@@ -65,7 +65,7 @@ final class AppUpdater {
                 if (archive==null || !activity.getPackageName().equals(archive.packageName) || code(archive)!=expected
                         || code(archive)<=code(installed) || installed.signatures==null || installed.signatures.length==0
                         || !Arrays.equals(installed.signatures,archive.signatures)) {
-                    throw new IOException("The APK version, package or signing key does not match this installation");
+                    throw new IOException("APK version, package or signature mismatch. If it was built with a different signing key, back up your data and reinstall from the website; Android cannot install it as an update.");
                 }
                 activity.runOnUiThread(() -> { if (!activity.isFinishing() && !activity.isDestroyed()) { pending=apk; install(); } });
             } catch (Exception e) { apk.delete(); show("Update failed",e.getMessage()); }
