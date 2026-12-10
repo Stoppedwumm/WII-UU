@@ -128,7 +128,7 @@ jobs:
           if not token:
               raise SystemExit('Missing WIIUU_DB_API_KEY')
           url = 'https://main-db.stoppedwumm.net/api/records/wiiuu-signing/android-release'
-          headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}
+          headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'WII-UU-CI/1.0'}
           path = pathlib.Path(os.environ['RUNNER_TEMP']) / 'wiiuu-release.keystore'
           def request(method, data=None):
               with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=headers, method=method), timeout=30) as response:
@@ -137,7 +137,16 @@ jobs:
               record = request('GET')['data']
           except urllib.error.HTTPError as error:
               if error.code != 404:
-                  raise
+                  body = error.read(2048).decode('utf-8', errors='replace')
+                  print('Database HTTP status:', error.code)
+                  print('Response content type:', error.headers.get('Content-Type'))
+                  print('Cloudflare mitigation:', error.headers.get('cf-mitigated', 'none'))
+                  try:
+                      message = json.loads(body).get('error', 'Unknown API error')
+                      print('Database error:', str(message).replace(token, '[redacted]'))
+                  except (ValueError, AttributeError):
+                      print('Non-JSON response; check reverse proxy and Cloudflare security rules')
+                  raise SystemExit('Database request failed')
               password = secrets.token_hex(32)
               subprocess.run(['keytool', '-genkeypair', '-keystore', str(path), '-storepass', password, '-keypass', password, '-alias', 'wiiuu', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '20000', '-dname', 'CN=WII-UU, O=WII-UU'], check=True)
               record = {'keystore': base64.b64encode(path.read_bytes()).decode('ascii'), 'password': password}
