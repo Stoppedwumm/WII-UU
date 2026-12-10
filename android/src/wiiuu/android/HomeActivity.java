@@ -88,6 +88,11 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         return super.onKeyDown(keyCode, e);
     }
 
+    @Override
+    public void openCrossMatcha() {
+        startActivity(new Intent(this, CrossMatchaActivity.class));
+    }
+
     // ---- playing ----
 
     @Override
@@ -172,6 +177,8 @@ public final class HomeActivity extends Activity implements HomeView.Host {
     public List<HomeView.Row> settings() {
         SharedPreferences p = Store.prefs(this);
         List<HomeView.Row> rows = new ArrayList<>();
+        rows.add(new HomeView.Row("CrossMatcha", "Xbox Cloud Gaming: native or Chrome WebView",
+                () -> p.getString("crossmatcha.mode", "chrome"), this::openCrossMatcha));
         rows.add(new HomeView.Row("Connect to WII-UU", "Native GamePad: handheld second screen and physical controls", null, this::connectConsole));
         rows.add(new HomeView.Row("Update channel", "Stable or beta Android releases",
                 () -> p.getString("update.channel", "beta"), () -> {
