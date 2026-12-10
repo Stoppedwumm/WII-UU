@@ -44,14 +44,25 @@ echo "== resources"
 "$BT/aapt2" link -I "$PLATFORM" --manifest AndroidManifest.xml -o "$OUT/base.apk" "$OUT/res.zip" \
     --replace-version --version-name "$VN" --version-code "$VC" --min-sdk-version 26 --target-sdk-version 34
 
+echo "== Android WebRTC"
+RTC_VERSION=125.6422.07
+RTC_AAR=${WIIUU_WEBRTC_AAR:-$OUT/webrtc.aar}
+if [ ! -f "$RTC_AAR" ]; then
+    curl -fL --retry 3 "https://repo.maven.apache.org/maven2/io/github/webrtc-sdk/android/$RTC_VERSION/android-$RTC_VERSION.aar" -o "$RTC_AAR"
+fi
+mkdir -p "$OUT/rtc"
+unzip -q "$RTC_AAR" -d "$OUT/rtc"
+for abi in arm64-v8a armeabi-v7a x86_64; do
+    cp "$OUT/rtc/jni/$abi/"*.so "$OUT/apk/lib/$abi/"
+done
 echo "== java"
-javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PLATFORM:$BT/core-lambda-stubs.jar" -encoding UTF-8 -d "$OUT/classes" $(find src -name '*.java')
-"$BT/d8" --release --min-api 26 --lib "$PLATFORM" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+javac -nowarn -Xlint:-options -source 8 -target 8 -bootclasspath "$PLATFORM:$BT/core-lambda-stubs.jar" -classpath "$OUT/rtc/classes.jar" -encoding UTF-8 -d "$OUT/classes" $(find src -name '*.java')
+"$BT/d8" --release --min-api 26 --lib "$PLATFORM" --output "$OUT/dex" "$OUT/rtc/classes.jar" $(find "$OUT/classes" -name '*.class')
 
 echo "== apk"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
-cp "$OUT/dex/classes.dex" "$OUT/apk/"
-(cd "$OUT/apk" && zip -qr ../unsigned.apk classes.dex lib)
+cp "$OUT/dex/"classes*.dex "$OUT/apk/"
+(cd "$OUT/apk" && zip -qr ../unsigned.apk classes*.dex lib)
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ ! -f "$KS" ]; then
     echo "== a new signing key: $KS (keep it: updates must be signed with the same one)"
