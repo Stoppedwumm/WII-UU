@@ -135,7 +135,14 @@ public final class CrossMatchaActivity extends Activity {
         while(root.getChildCount()>2)root.removeViewAt(2);
         TextView status=new TextView(this);status.setTextColor(Color.WHITE);root.addView(status);
         org.webrtc.SurfaceViewRenderer surface=new org.webrtc.SurfaceViewRenderer(this);
-        root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
+        android.widget.FrameLayout stage=new android.widget.FrameLayout(this);
+        stage.addView(surface,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        CrossMatchaTouch touch=new CrossMatchaTouch(this,input);
+        stage.addView(touch,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        Button toggle=new Button(this);toggle.setText("Hide touch controls");
+        toggle.setOnClickListener(v->{boolean visible=touch.getVisibility()==View.VISIBLE;touch.release();touch.setVisibility(visible?View.GONE:View.VISIBLE);toggle.setText(visible?"Show touch controls":"Hide touch controls");});
+        root.addView(toggle);
+        root.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
         try {
             rtc=new CrossMatchaRtc(this,surface,api,input);
             rtc.start(title,transfer,message->runOnUiThread(()->{if(request==generation)status.setText(message);}));
@@ -165,6 +172,7 @@ public final class CrossMatchaActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (browser != null && browser.canGoBack()) browser.goBack();
+        else if(rtc!=null)showMode();
         else super.onBackPressed();
     }
 
@@ -183,6 +191,8 @@ public final class CrossMatchaActivity extends Activity {
         browser.destroy();
         browser = null;
     }
+
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused)input.reset();}
 
     @Override protected void onDestroy() {
         destroyBrowser();
