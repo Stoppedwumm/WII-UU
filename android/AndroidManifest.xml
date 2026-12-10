@@ -41,6 +41,8 @@
 
         <provider android:name=".UpdateProvider" android:authorities="wiiuu.android.updates"
             android:exported="false" android:grantUriPermissions="true" />
+        <activity android:name=".CrossMatchaActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <activity android:name=".RemoteActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
 
