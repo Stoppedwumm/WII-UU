@@ -22,6 +22,8 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
     private volatile int generation;
     private volatile boolean connected;
     private volatile int keys, motion, touchButtons;
+    private static final int HOME_CHORD = (1 << 2) | (1 << 3);
+    private volatile boolean homeHeld;
     private volatile float lx, ly, rx, ry;
     private volatile String touchLine = "";
     private Image screen;
@@ -68,7 +70,7 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
         if (workers != null) workers.shutdownNow();
         for (Socket s : sockets) try { s.close(); } catch (IOException ignored) {}
         sockets.clear(); changes.clear(); keys = motion = touchButtons = 0; lx = ly = rx = ry = 0;
-        touchLine = "";
+        touchLine = ""; homeHeld = false;
         if (external != null) { external.dismiss(); external = null; }
     }
     private void restart() {
@@ -110,10 +112,16 @@ public final class RemoteActivity extends Activity implements DisplayManager.Dis
         String state = snapshot();
         if (!changes.offer(state)) { changes.clear(); changes.offer(state); }
     }
-    private String snapshot() {
+    private synchronized String snapshot() {
         int bits = keys | motion | touchButtons;
+        // Keep HOME latched until both buttons are released, avoiding stray Start/Select on release.
+        if ((bits & HOME_CHORD) == HOME_CHORD) homeHeld = true;
+        else if ((bits & HOME_CHORD) == 0) homeHeld = false;
+        boolean home = homeHeld && (bits & HOME_CHORD) == HOME_CHORD;
+        if (homeHeld) bits &= ~HOME_CHORD;
         StringBuilder b = new StringBuilder();
         for (int i=0;i<16;i++) b.append("b ").append(BUTTONS[i]).append(' ').append((bits >> i)&1).append('\n');
+        b.append("b HOME ").append(home ? 1 : 0).append('\n');
         return b.append("s 0 ").append(lx).append(' ').append(ly).append("\ns 1 ").append(rx).append(' ').append(ry)
                 .append('\n').append(touchLine).toString();
     }
