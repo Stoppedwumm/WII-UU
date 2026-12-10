@@ -97,11 +97,14 @@ public final class CrossMatchaActivity extends Activity {
         root.addView(info);
         Button login=new Button(this);login.setText("Sign in with Microsoft");root.addView(login);
         Button open=new Button(this);open.setText("Open Microsoft verification");open.setVisibility(View.GONE);root.addView(open);
+        CrossMatchaTokenStore tokens=new CrossMatchaTokenStore(this);
+        Button logout=new Button(this);logout.setText("Forget Microsoft login");root.addView(logout);
+        logout.setOnClickListener(v->{generation++;network.submit(()->{tokens.clear();runOnUiThread(()->{if(!isFinishing()){info.setText("Saved Microsoft login removed.");login.setEnabled(true);open.setVisibility(View.GONE);}});});});
         login.setOnClickListener(v->{
             final int request=++generation;login.setEnabled(false);info.setText("Requesting device code...");
             network.submit(()->{
                 try{
-                    CrossMatchaAuth.Credentials auth=CrossMatchaAuth.login((url,code)->runOnUiThread(()->{
+                    CrossMatchaAuth.Credentials auth=CrossMatchaAuth.login(tokens,(url,code)->runOnUiThread(()->{
                         if(request!=generation)return;
                         info.setText("Enter code "+code+" at "+url);
                         open.setVisibility(View.VISIBLE);
