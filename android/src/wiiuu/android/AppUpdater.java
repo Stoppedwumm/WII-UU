@@ -25,32 +25,34 @@ final class AppUpdater {
     }
     void check() {
         if (busy) return; busy=true;
+        final String channel = Store.prefs(activity).getString("update.channel", "beta");
+        final String release = RELEASE + ("stable".equals(channel) ? "stable/" : "beta/");
         new Thread(() -> {
             try {
                 JSONObject feed;
-                try (InputStream in=open(RELEASE+"android-update.json")) {
+                try (InputStream in=open(release+"android-update.json")) {
                     ByteArrayOutputStream bytes=new ByteArrayOutputStream(); copy(in,bytes,65536);
                     feed=new JSONObject(new String(bytes.toByteArray(), "UTF-8"));
                 }
                 long current=code(activity.getPackageManager().getPackageInfo(activity.getPackageName(),0));
-                if (feed.getLong("versionCode")<=current) { show("Updates", "You have the latest Android version."); return; }
+                if (feed.getLong("versionCode")<=current) { show("Updates", "No newer Android version is available on the selected channel."); return; }
                 final long expected=feed.getLong("versionCode");
                 final String hash=feed.getString("sha256");
                 if (!hash.matches("[0-9a-f]{64}")) throw new IOException("Invalid update checksum");
                 activity.runOnUiThread(() -> new AlertDialog.Builder(activity).setTitle("WII-UU update")
                         .setMessage("Download version " + feed.optString("versionName") + "? Android will ask you to confirm installation.")
-                        .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->download(expected,hash)).show());
+                        .setNegativeButton("Cancel",null).setPositiveButton("Download",(d,w)->download(release,expected,hash)).show());
             } catch (Exception e) { show("Update check failed",e.getMessage()); }
             finally { busy=false; }
         },"android-update-check").start();
     }
-    private void download(long expected, String hash) {
+    private void download(String release, long expected, String hash) {
         if (busy) return; busy=true;
         android.widget.Toast.makeText(activity,"Downloading update…",android.widget.Toast.LENGTH_LONG).show();
         new Thread(() -> {
             File apk=new File(activity.getCacheDir(),"wiiuu-update.apk");
             try {
-                try (InputStream in=open(RELEASE+"WII-UU-Android.apk"); OutputStream out=new FileOutputStream(apk)) {
+                try (InputStream in=open(release+"WII-UU-Android.apk"); OutputStream out=new FileOutputStream(apk)) {
                     copy(in,out,200L*1024*1024);
                 }
                 MessageDigest digest=MessageDigest.getInstance("SHA-256");
