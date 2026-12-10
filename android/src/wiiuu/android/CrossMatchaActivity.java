@@ -26,6 +26,10 @@ import android.widget.TextView;
 public final class CrossMatchaActivity extends Activity {
     private static final String XBOX_URL = "https://www.xbox.com/play";
     private WebView browser;
+    private CrossMatchaRtc rtc;
+    private final CrossMatchaInput input = new CrossMatchaInput();
+    private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private int generation;
     private LinearLayout root;
     private String mode;
 
@@ -45,6 +49,7 @@ public final class CrossMatchaActivity extends Activity {
 
     private void showMode() {
         destroyBrowser();
+        stopNative();
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(20,37,27));
@@ -66,7 +71,7 @@ public final class CrossMatchaActivity extends Activity {
         root.addView(actions);
         setContentView(root);
         if ("native".equals(mode)) {
-            showNativeNotice();
+            showNativeLogin();
         } else {
             showBrowser();
         }
@@ -74,7 +79,7 @@ public final class CrossMatchaActivity extends Activity {
 
     private void chooseMode() {
         new AlertDialog.Builder(this).setTitle("CrossMatcha mode")
-                .setSingleChoiceItems(new String[]{"Native (Android WebRTC, not yet available)",
+                .setSingleChoiceItems(new String[]{"Native (Android WebRTC, experimental)",
                         "Chrome (in-app WebView)"}, "native".equals(mode) ? 0 : 1,
                         (dialog, selected) -> {
                             mode = selected == 0 ? "native" : "chrome";
@@ -84,25 +89,76 @@ public final class CrossMatchaActivity extends Activity {
                         }).setNegativeButton("Cancel", null).show();
     }
 
-    private void showNativeNotice() {
-        TextView notice = new TextView(this);
-        notice.setText("Native CrossMatcha on Android is not available yet.\n\n"
-                + "The desktop native player uses a Java/Node WebRTC engine that cannot run "
-                + "inside Android unchanged. Android needs its own signaling, Microsoft "
-                + "authentication, WebRTC video/audio decoding and controller transport.\n\n"
-                + "Switch to Chrome mode to play through the in-app WebView.");
-        notice.setTextColor(Color.WHITE);
-        notice.setTextSize(17);
-        notice.setPadding(25,35,25,25);
-        root.addView(notice);
-        Button useBrowser = new Button(this);
-        useBrowser.setText("Use Chrome WebView");
-        useBrowser.setOnClickListener(v -> {
-            mode = "chrome";
-            Store.prefs(this).edit().putString("crossmatcha.mode", mode).apply();
-            showMode();
+    private void stopNative() {
+        generation++;
+        if (rtc != null) { rtc.close(); rtc = null; }
+        input.reset();
+    }
+
+    private void showNativeLogin() {
+        TextView info = new TextView(this);
+        info.setTextColor(Color.WHITE);
+        info.setText("Experimental native player. Microsoft sign-in is not integrated yet. Authorized streaming and console transfer tokens are required for testing.");
+        root.addView(info);
+        android.widget.EditText region = new android.widget.EditText(this);
+        region.setSingleLine(true);
+        region.setText("https://weu.core.gssv-play-prod.xboxlive.com");
+        root.addView(region);
+        android.widget.EditText token = secretField("GSSV streaming token");
+        android.widget.EditText transfer = secretField("Console transfer token");
+        Button load = new Button(this);
+        load.setText("Load native game catalog");
+        root.addView(load);
+        load.setOnClickListener(v -> {
+            final int request = ++generation;
+            final String host = region.getText().toString().trim();
+            final String bearer = token.getText().toString().trim();
+            final String grant = transfer.getText().toString().trim();
+            if (bearer.isEmpty() || grant.isEmpty()) { info.setText("Both tokens are required."); return; }
+            token.setText(""); transfer.setText(""); load.setEnabled(false);
+            info.setText("Loading game catalog...");
+            network.submit(() -> {
+                try {
+                    CrossMatchaSignaling api = new CrossMatchaSignaling(host,bearer);
+                    org.json.JSONArray games = api.titles().optJSONArray("results");
+                    java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+                    java.util.ArrayList<String> names = new java.util.ArrayList<>();
+                    if (games != null) for (int i=0;i<games.length();i++) {
+                        org.json.JSONObject game=games.optJSONObject(i);
+                        if(game==null)continue;
+                        org.json.JSONObject details=game.optJSONObject("details");
+                        String id=game.optString("titleId");
+                        if(details==null||!details.optBoolean("hasEntitlement")||id.isEmpty())continue;
+                        ids.add(id);names.add(details.optString("titleName",details.optString("name",id)));
+                    }
+                    runOnUiThread(() -> {
+                        if(request!=generation||isFinishing())return;
+                        load.setEnabled(true);
+                        info.setText(names.size()+" available games");
+                        if(names.isEmpty())return;
+                        new AlertDialog.Builder(this).setTitle("Choose a game").setItems(names.toArray(new String[0]),(d,n)->playNative(api,ids.get(n),grant)).setNegativeButton("Cancel",null).show();
+                    });
+                } catch(Exception e) { runOnUiThread(() -> {if(request==generation){load.setEnabled(true);info.setText("Catalog request failed: "+e.getClass().getSimpleName());}}); }
+            });
         });
-        root.addView(useBrowser);
+    }
+    private android.widget.EditText secretField(String hint) {
+        android.widget.EditText field=new android.widget.EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setHint(hint);field.setSaveEnabled(false);root.addView(field);return field;
+    }
+    private void playNative(CrossMatchaSignaling api,String title,String transfer) {
+        stopNative();
+        final int request=generation;
+        while(root.getChildCount()>2)root.removeViewAt(2);
+        TextView status=new TextView(this);status.setTextColor(Color.WHITE);root.addView(status);
+        org.webrtc.SurfaceViewRenderer surface=new org.webrtc.SurfaceViewRenderer(this);
+        root.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
+        try {
+            rtc=new CrossMatchaRtc(this,surface,api,input);
+            rtc.start(title,transfer,message->runOnUiThread(()->{if(request==generation)status.setText(message);}));
+        } catch(Exception e){status.setText("Native player initialization failed");}
     }
 
     private void showBrowser() {
@@ -132,11 +188,11 @@ public final class CrossMatchaActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        return super.dispatchKeyEvent(event);
+        return (rtc != null && input.key(event)) || super.dispatchKeyEvent(event);
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        return super.dispatchGenericMotionEvent(event);
+        return (rtc != null && input.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
     private void destroyBrowser() {
@@ -149,6 +205,8 @@ public final class CrossMatchaActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyBrowser();
+        stopNative();
+        network.shutdownNow();
         super.onDestroy();
     }
 }
