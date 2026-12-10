@@ -18,18 +18,14 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/**
- * CrossMatcha on Android. Browser mode runs Xbox Cloud Gaming inside the app's Android
- * Chromium WebView. The native mode is deliberately not a disguised WebView: until the
- * Android WebRTC/signaling backend is ported, it presents an explicit unavailable state.
- */
+/** CrossMatcha Android native WebRTC and browser variants. */
 public final class CrossMatchaActivity extends Activity {
     private static final String XBOX_URL = "https://www.xbox.com/play";
     private WebView browser;
     private CrossMatchaRtc rtc;
     private final CrossMatchaInput input = new CrossMatchaInput();
     private final java.util.concurrent.ExecutorService network = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private int generation;
+    private volatile int generation;
     private LinearLayout root;
     private String mode;
 
@@ -96,58 +92,40 @@ public final class CrossMatchaActivity extends Activity {
     }
 
     private void showNativeLogin() {
-        TextView info = new TextView(this);
-        info.setTextColor(Color.WHITE);
-        info.setText("Experimental native player. Microsoft sign-in is not integrated yet. Authorized streaming and console transfer tokens are required for testing.");
+        TextView info=new TextView(this);info.setTextColor(Color.WHITE);
+        info.setText("Sign in to Microsoft to load your Xbox Cloud Gaming library.");
         root.addView(info);
-        android.widget.EditText region = new android.widget.EditText(this);
-        region.setSingleLine(true);
-        region.setText("https://weu.core.gssv-play-prod.xboxlive.com");
-        root.addView(region);
-        android.widget.EditText token = secretField("GSSV streaming token");
-        android.widget.EditText transfer = secretField("Console transfer token");
-        Button load = new Button(this);
-        load.setText("Load native game catalog");
-        root.addView(load);
-        load.setOnClickListener(v -> {
-            final int request = ++generation;
-            final String host = region.getText().toString().trim();
-            final String bearer = token.getText().toString().trim();
-            final String grant = transfer.getText().toString().trim();
-            if (bearer.isEmpty() || grant.isEmpty()) { info.setText("Both tokens are required."); return; }
-            token.setText(""); transfer.setText(""); load.setEnabled(false);
-            info.setText("Loading game catalog...");
-            network.submit(() -> {
-                try {
-                    CrossMatchaSignaling api = new CrossMatchaSignaling(host,bearer);
-                    org.json.JSONArray games = api.titles().optJSONArray("results");
-                    java.util.ArrayList<String> ids = new java.util.ArrayList<>();
-                    java.util.ArrayList<String> names = new java.util.ArrayList<>();
-                    if (games != null) for (int i=0;i<games.length();i++) {
-                        org.json.JSONObject game=games.optJSONObject(i);
-                        if(game==null)continue;
-                        org.json.JSONObject details=game.optJSONObject("details");
-                        String id=game.optString("titleId");
+        Button login=new Button(this);login.setText("Sign in with Microsoft");root.addView(login);
+        Button open=new Button(this);open.setText("Open Microsoft verification");open.setVisibility(View.GONE);root.addView(open);
+        login.setOnClickListener(v->{
+            final int request=++generation;login.setEnabled(false);info.setText("Requesting device code...");
+            network.submit(()->{
+                try{
+                    CrossMatchaAuth.Credentials auth=CrossMatchaAuth.login((url,code)->runOnUiThread(()->{
+                        if(request!=generation)return;
+                        info.setText("Enter code "+code+" at "+url);
+                        open.setVisibility(View.VISIBLE);
+                        open.setOnClickListener(w->startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url))));
+                    }),()->request!=generation||Thread.currentThread().isInterrupted());
+                    CrossMatchaSignaling api=new CrossMatchaSignaling(auth.region,auth.stream);
+                    org.json.JSONArray games=api.titles().optJSONArray("results");
+                    java.util.ArrayList<String> ids=new java.util.ArrayList<>(),names=new java.util.ArrayList<>();
+                    if(games!=null)for(int i=0;i<games.length();i++){
+                        org.json.JSONObject game=games.optJSONObject(i);if(game==null)continue;
+                        org.json.JSONObject details=game.optJSONObject("details");String id=game.optString("titleId");
                         if(details==null||!details.optBoolean("hasEntitlement")||id.isEmpty())continue;
                         ids.add(id);names.add(details.optString("titleName",details.optString("name",id)));
                     }
-                    runOnUiThread(() -> {
+                    runOnUiThread(()->{
                         if(request!=generation||isFinishing())return;
-                        load.setEnabled(true);
-                        info.setText(names.size()+" available games");
-                        if(names.isEmpty())return;
-                        new AlertDialog.Builder(this).setTitle("Choose a game").setItems(names.toArray(new String[0]),(d,n)->playNative(api,ids.get(n),grant)).setNegativeButton("Cancel",null).show();
+                        open.setVisibility(View.GONE);login.setEnabled(true);info.setText(names.size()+" available games");
+                        if(!names.isEmpty())new AlertDialog.Builder(this).setTitle("Choose a game").setItems(names.toArray(new String[0]),(d,n)->playNative(api,ids.get(n),auth.transfer)).setNegativeButton("Cancel",null).show();
                     });
-                } catch(Exception e) { runOnUiThread(() -> {if(request==generation){load.setEnabled(true);info.setText("Catalog request failed: "+e.getClass().getSimpleName());}}); }
+                }catch(Exception e){runOnUiThread(()->{if(request==generation){login.setEnabled(true);open.setVisibility(View.GONE);info.setText("Microsoft/Xbox authorization failed: "+e.getClass().getSimpleName());}});}
             });
         });
     }
-    private android.widget.EditText secretField(String hint) {
-        android.widget.EditText field=new android.widget.EditText(this);
-        field.setSingleLine(true);
-        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        field.setHint(hint);field.setSaveEnabled(false);root.addView(field);return field;
-    }
+
     private void playNative(CrossMatchaSignaling api,String title,String transfer) {
         stopNative();
         final int request=generation;
