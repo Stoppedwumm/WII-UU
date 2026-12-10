@@ -2,6 +2,25 @@
 
 Android 8+ handheld/phone app, including local Choccy Milk emulation and a native remote GamePad.
 
+## CrossMatcha (Xbox Cloud Gaming)
+
+The Android home menu now has a **CrossMatcha** tile and a Settings entry. The app
+remembers the last selected mode.
+
+- **Chrome mode** opens `https://www.xbox.com/play` in an in-app Android Chromium
+  **WebView**, with JavaScript and DOM storage enabled. Microsoft login, cloud gaming
+  eligibility, controller support, and playback depend on the Android System WebView
+  version and Microsoft's browser compatibility rules. A WebView is not the standalone
+  Chrome app; streaming may be refused or some gamepad features may not work.
+- **Native mode** is visible in the selector but **not yet functional**. The desktop
+  native CrossMatcha Java/Node RTC engine cannot be bundled unchanged into the Android
+  APK. Implementing this requires an Android-specific Microsoft authentication and
+  Xbox signaling implementation, WebRTC transport, video/audio rendering and gamepad
+  input. The app explicitly explains this and offers to switch to WebView instead.
+  It does not falsely label WebView streaming as native.
+
+Use **Switch mode** in CrossMatcha to change the selection.
+
 ## Connect to a PC or WII-UU console
 
 1. Update WII-UU on the host as well as the Android app. Start its GamePad server.
