@@ -37,6 +37,8 @@ final class HomeView extends View {
     interface Host {
         void play(Library.Game game);
 
+        void openCrossMatcha();
+
         List<Row> settings();
 
         void refresh();
@@ -139,7 +141,7 @@ final class HomeView extends View {
 
     private int count() {
         switch (mode) {
-            case HOME: return Consoles.ALL.size();
+            case HOME: return Consoles.ALL.size() + 1;
             case GAMES: return library.count(console.id);
             default: return rows.size();
         }
@@ -283,7 +285,10 @@ final class HomeView extends View {
         for (int i = 0; i < n; i++) {
             float x = x0 + (i % cols) * cw, y = y0 + (i / cols) * ch;
             if (y + ch < top() - u * 2 || y > bottom()) continue;
-            if (mode == Mode.HOME) drawConsole(c, Consoles.ALL.get(i), x + u, y + u, cw - u * 2, ch - u * 2, i == homeSel);
+            if (mode == Mode.HOME) {
+                if (i == Consoles.ALL.size()) drawCrossMatcha(c, x + u, y + u, cw - u * 2, ch - u * 2, i == homeSel);
+                else drawConsole(c, Consoles.ALL.get(i), x + u, y + u, cw - u * 2, ch - u * 2, i == homeSel);
+            }
             else drawGame(c, library.games(console.id).get(i), x + u, y + u, cw - u * 2, ch - u * 2, i == gameSel);
         }
     }
@@ -333,6 +338,23 @@ final class HomeView extends View {
     private void centred(Canvas c, String s, float cx, float y, float maxW) {
         while (paint.measureText(s) > maxW && s.length() > 2) s = s.substring(0, s.length() - 2) + "…";
         c.drawText(s, cx - paint.measureText(s) / 2, y, paint);
+    }
+
+    private void drawCrossMatcha(Canvas c, float x, float y, float tw, float th, boolean selected) {
+        float u = u(), top = th * 0.62f;
+        tileShell(c, x, y, tw, th, selected);
+        colourTop(c, x, y, tw, top, 0xFF354D34);
+        paint.setColor(WHITE);
+        paint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        paint.setTextSize(u * 3);
+        centred(c, "CROSSMATCHA", x + tw / 2, y + top * 0.57f, tw - u * 2);
+        paint.setColor(INK);
+        paint.setTextSize(u * 2.8f);
+        centred(c, "Xbox Cloud Gaming", x + tw / 2, y + top + (th - top) * 0.45f, tw - u * 2);
+        paint.setColor(GREY);
+        paint.setTypeface(Typeface.DEFAULT);
+        paint.setTextSize(u * 2.3f);
+        centred(c, "Native / Chrome", x + tw / 2, y + top + (th - top) * 0.8f, tw - u * 2);
     }
 
     private void drawConsole(Canvas c, Consoles.Console k, float x, float y, float tw, float th, boolean selected) {
@@ -514,6 +536,10 @@ final class HomeView extends View {
         }
         switch (mode) {
             case HOME:
+                if (homeSel == Consoles.ALL.size()) {
+                    host.openCrossMatcha();
+                    break;
+                }
                 console = Consoles.ALL.get(homeSel);
                 mode = Mode.GAMES;
                 gameSel = 0;
