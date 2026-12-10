@@ -40,7 +40,21 @@ final class CrossMatchaAuth {
     }
     private static JSONObject json(String url,JSONObject body)throws Exception{return post(url,"application/json",body.toString(),true);}
     private static String required(JSONObject o,String key)throws Exception{String v=o.optString(key);if(v.isEmpty())throw new IOException("Authorization missing "+key);return v;}
-    static Credentials login(Code code,Cancel cancel)throws Exception{
+    static Credentials login(CrossMatchaTokenStore store,Code code,Cancel cancel)throws Exception{
+        String saved=store.read();
+        if(saved!=null&&!cancel.cancelled()){
+            JSONObject refreshed=form(LOGIN+"token","client_id",CLIENT,"grant_type","refresh_token","refresh_token",saved,"scope",SCOPE);
+            String error=refreshed.optString("error");
+            if(error.isEmpty()){
+                if(cancel.cancelled())throw new InterruptedException();
+                String rotated=refreshed.optString("refresh_token",saved);
+                store.save(rotated);
+                return exchange(required(refreshed,"access_token"),rotated);
+            }
+            if(error.equals("invalid_grant")||error.equals("interaction_required"))store.clear();
+            else throw new IOException("Microsoft refresh failed: "+error);
+        }
+        if(cancel.cancelled())throw new InterruptedException();
         JSONObject flow=form(LOGIN+"devicecode","client_id",CLIENT,"scope",SCOPE);
         String device=required(flow,"device_code");
         code.show(required(flow,"verification_uri"),required(flow,"user_code"));
@@ -58,6 +72,11 @@ final class CrossMatchaAuth {
         }
         if(oauth==null)throw new IOException("Device authorization expired or cancelled");
         String access=required(oauth,"access_token"),refresh=required(oauth,"refresh_token");
+        if(cancel.cancelled())throw new InterruptedException();
+        store.save(refresh);
+        return exchange(access,refresh);
+    }
+    private static Credentials exchange(String access,String refresh)throws Exception{
         JSONObject user=json("https://user.auth.xboxlive.com/user/authenticate",obj("Properties",obj("AuthMethod","RPS","SiteName","user.auth.xboxlive.com","RpsTicket","d="+access),"RelyingParty","http://auth.xboxlive.com","TokenType","JWT"));
         JSONObject xsts=json("https://xsts.auth.xboxlive.com/xsts/authorize",obj("Properties",obj("SandboxId","RETAIL","UserTokens",new JSONArray().put(required(user,"Token"))),"RelyingParty","http://gssv.xboxlive.com/","TokenType","JWT"));
         String x=required(xsts,"Token");
