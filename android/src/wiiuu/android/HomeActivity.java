@@ -173,6 +173,11 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         SharedPreferences p = Store.prefs(this);
         List<HomeView.Row> rows = new ArrayList<>();
         rows.add(new HomeView.Row("Connect to WII-UU", "Native GamePad: handheld second screen and physical controls", null, this::connectConsole));
+        rows.add(new HomeView.Row("Update channel", "Stable or beta Android releases",
+                () -> p.getString("update.channel", "beta"), () -> {
+            p.edit().putString("update.channel", p.getString("update.channel", "beta").equals("beta") ? "stable" : "beta").apply();
+            view.invalidate();
+        }));
         rows.add(new HomeView.Row("Check for updates", "Download and install the latest signed Android release", null, updater::check));
         rows.add(new HomeView.Row("Games folder", "roms/<console> in it; saves and BIOS files next to it",
                 () -> Store.root(this).getPath(), this::askAllFiles));
@@ -213,14 +218,16 @@ public final class HomeActivity extends Activity implements HomeView.Host {
         port.setHint("GamePad port (same as the browser)");
         port.setText(Store.prefs(this).getString("remote.port", "8080")); fields.addView(port);
         android.widget.EditText code = new android.widget.EditText(this);
-        code.setSingleLine(true); code.setHint("Pairing code shown on the console"); fields.addView(code);
+        code.setSingleLine(true); code.setHint("Pairing code shown on the console");
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        code.setText(Store.prefs(this).getString("remote.pin", "")); fields.addView(code);
         new android.app.AlertDialog.Builder(this).setTitle("Connect to WII-UU").setView(fields)
                 .setNegativeButton("Cancel", null).setPositiveButton("Connect", (d,w) -> {
                     try {
                         int number = Integer.parseInt(port.getText().toString().trim());
                         String host = address.getText().toString().trim();
                         if (host.isEmpty() || number < 1 || number > 65535) throw new IllegalArgumentException();
-                        Store.prefs(this).edit().putString("remote.host",host).putString("remote.port",Integer.toString(number)).apply();
+                        Store.prefs(this).edit().putString("remote.host",host).putString("remote.port",Integer.toString(number)).putString("remote.pin",code.getText().toString().trim()).apply();
                         startActivity(new Intent(this,RemoteActivity.class).putExtra("host",host).putExtra("port",number)
                                 .putExtra("code",code.getText().toString().trim()));
                     } catch (IllegalArgumentException ex) { view.message("Invalid address", "Enter a host and TCP port from 1 to 65535.", -1); }
