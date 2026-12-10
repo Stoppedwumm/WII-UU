@@ -9,7 +9,10 @@ import java.nio.ByteOrder;
 /** Xbox input V9 wire format, shared in semantics with desktop CrossMatcha. */
 final class CrossMatchaInput {
     private static final int[] KEYS={KeyEvent.KEYCODE_BUTTON_MODE,KeyEvent.KEYCODE_BUTTON_START,KeyEvent.KEYCODE_BUTTON_SELECT,KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_BUTTON_B,KeyEvent.KEYCODE_BUTTON_X,KeyEvent.KEYCODE_BUTTON_Y,KeyEvent.KEYCODE_DPAD_UP,KeyEvent.KEYCODE_DPAD_DOWN,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.KEYCODE_BUTTON_L1,KeyEvent.KEYCODE_BUTTON_R1,KeyEvent.KEYCODE_BUTTON_THUMBL,KeyEvent.KEYCODE_BUTTON_THUMBR};
-    private int buttons,hat,sequence;
+    private int buttons,hat,sequence,touchButtons;
+    private float tlx,tly,trx,try_,tlt,trt;
+    synchronized void touch(int buttons,float lx,float ly,float rx,float ry,float lt,float rt){touchButtons=buttons;tlx=lx;tly=ly;trx=rx;try_=ry;tlt=lt;trt=rt;}
+    private static float merge(float a,float b){return Math.abs(a)>Math.abs(b)?a:b;}
     private float lx,ly,rx,ry,lt,rt;
     private boolean digitalLt,digitalRt;
     private final long epoch=System.nanoTime();
@@ -45,16 +48,16 @@ final class CrossMatchaInput {
         hat=(y<-.5f?1<<8:0)|(y>.5f?1<<9:0)|(x<-.5f?1<<10:0)|(x>.5f?1<<11:0);
         return true;
     }
-    synchronized void reset(){buttons=hat=0;lx=ly=rx=ry=lt=rt=0;digitalLt=digitalRt=false;}
+    synchronized void reset(){buttons=hat=touchButtons=0;tlx=tly=trx=try_=tlt=trt=0;lx=ly=rx=ry=lt=rt=0;digitalLt=digitalRt=false;}
     private ByteBuffer header(int type,int size){return ByteBuffer.allocate(14+size).order(ByteOrder.LITTLE_ENDIAN).putShort((short)type).putInt(sequence++).putDouble((System.nanoTime()-epoch)/1e6);}
     private static short stick(float v){return (short)(Math.max(-1,Math.min(1,v))*32767);}
     private static short trigger(float v){return (short)(Math.max(0,Math.min(1,v))*65535);}
     synchronized ByteBuffer hello(){ByteBuffer b=header(8,1);b.put((byte)0);b.flip();return b;}
     synchronized ByteBuffer packet(){
         ByteBuffer b=header(2,24);
-        b.put((byte)1).put((byte)0).putShort((short)(buttons|hat))
-         .putShort(stick(lx)).putShort(stick(-ly)).putShort(stick(rx)).putShort(stick(-ry))
-         .putShort(trigger(digitalLt?1:lt)).putShort(trigger(digitalRt?1:rt)).putInt(1).putInt(0x01000000);
+        b.put((byte)1).put((byte)0).putShort((short)(buttons|hat|touchButtons))
+         .putShort(stick(merge(lx,tlx))).putShort(stick(-merge(ly,tly))).putShort(stick(merge(rx,trx))).putShort(stick(-merge(ry,try_)))
+         .putShort(trigger(digitalLt?1:Math.max(lt,tlt))).putShort(trigger(digitalRt?1:Math.max(rt,trt))).putInt(1).putInt(0x01000000);
         b.flip();return b;
     }
 }
