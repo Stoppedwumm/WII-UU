@@ -75,7 +75,8 @@ def stage_android(root, releases):
     """Stage the latest Android APK and update feed together from a versioned release."""
     sources = []
     for beta in (False, True):
-        release = select(releases, beta)
+        eligible = [r for r in releases if {'WII-UU-Android.apk', 'android-update.json'} <= {a['name'] for a in r.get('assets', [])}]
+        release = select(eligible, beta)
         if release is None:
             continue
         assets = {asset['name']: asset['browser_download_url'] for asset in release['assets']}
@@ -87,6 +88,15 @@ def stage_android(root, releases):
         if not isinstance(code, int) or code < 1 or not re.fullmatch(r'[0-9a-f]{64}', digest):
             raise ValueError(f"{release['tag_name']}: invalid Android update manifest")
         sources.append((code, release, feed, assets))
+    for _, release, feed, assets in sources:
+        channel = 'beta' if release.get('prerelease') else 'stable'
+        apk = fetch(assets['WII-UU-Android.apk'])
+        if hashlib.sha256(apk).hexdigest() != feed['sha256']:
+            raise ValueError(f"{release['tag_name']}: Android APK checksum mismatch")
+        directory = root / 'android' / channel
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'WII-UU-Android.apk').write_bytes(apk)
+        (directory / 'android-update.json').write_text(json.dumps(feed, indent=2) + '\\n')
     if not sources:
         return
 
