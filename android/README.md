@@ -12,12 +12,14 @@ remembers the last selected mode.
   eligibility, controller support, and playback depend on the Android System WebView
   version and Microsoft's browser compatibility rules. A WebView is not the standalone
   Chrome app; streaming may be refused or some gamepad features may not work.
-- **Native mode** is visible in the selector but **not yet functional**. The desktop
-  native CrossMatcha Java/Node RTC engine cannot be bundled unchanged into the Android
-  APK. Implementing this requires an Android-specific Microsoft authentication and
-  Xbox signaling implementation, WebRTC transport, video/audio rendering and gamepad
-  input. The app explicitly explains this and offers to switch to WebView instead.
-  It does not falsely label WebView streaming as native.
+- **Native mode (experimental)** uses Android WebRTC with a native video surface,
+  audio reception and physical gamepad input. Sign in using the Microsoft device
+  code, then choose an entitled Xbox Cloud Gaming title. The player connects
+  directly to Xbox services without a WII-UU host or embedded browser for playback.
+  Authentication and streaming compatibility have not yet been verified on a real
+  device. Login credentials are held in memory; persistent sign-in is not supported.
+  The APK build downloads a pinned WebRTC AAR from Maven Central, or accepts a local
+  AAR through WIIUU_WEBRTC_AAR.
 
 Use **Switch mode** in CrossMatcha to change the selection.
 
