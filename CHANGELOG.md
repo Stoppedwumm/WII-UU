@@ -3,6 +3,9 @@
 What changed in each WII-UU release, newest first. WII-UU shows these notes after an update,
 in Settings > General > What's new, and before installing an update.
 
+## 2.2.5 (2026-12-10)
+- Android QOL
+
 ## 2.2.4 (2026-12-03)
 **Android GamePad and updates**
 - Add a native Android remote GamePad with physical controller and touch input, second-screen video, and a TV presentation on supported secondary displays.
