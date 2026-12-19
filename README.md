@@ -240,6 +240,17 @@ sudo wiiuu-console uninstall         # back to a normal desktop login
 
 The session's log is in `$XDG_RUNTIME_DIR/wiiuu-session.log`.
 
+## YouTube TV mode
+
+Open **Settings → System → Plugin store**, install the shared plugin runtime if needed
+(Node.js 22.12+ with npm), and activate **YouTube TV**. The bottom-bar shortcut opens
+YouTube’s TV interface full screen on the display WII-UU is using.
+
+Use the controller or paired WII-UU GamePad to browse with the D-pad or left stick,
+press **A** to select, and press **B** to go back. **HOME** closes the TV window and
+returns to WII-UU. With a keyboard, use the arrows, **Enter**, **Esc** to go back,
+and **F10** to exit. YouTube’s TV session is saved separately for each WII-UU profile.
+
 ## OpenBased videos
 
 WII-UU can show the movies and episodes on an [OpenBased](https://github.com/Stoppedwumm/openbased)

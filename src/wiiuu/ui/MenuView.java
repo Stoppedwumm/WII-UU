@@ -1204,6 +1204,28 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     private NativePluginScreen nativePlugin;
     private volatile EmbeddedAppSession embeddedApp;
     private XboxCloudNativeScreen xcloudPanel;
+    private YouTubeTvSession youtubeTv;
+
+    public boolean youtubeTvShowing() {
+        return youtubeTv != null;
+    }
+
+    private void openYouTubeTv(wiiuu.core.PluginStore.Entry entry) {
+        var bounds = getGraphicsConfiguration().getBounds();
+        var position = new java.awt.Point((int) bounds.getCenterX(), (int) bounds.getCenterY());
+        youtubeTv = new YouTubeTvSession();
+        updateMusic();
+        youtubeTv.start(config, entry, position, (session, problem) -> {
+            if (youtubeTv != session) return;
+            youtubeTv = null;
+            lastInput = System.currentTimeMillis();
+            updateMusic();
+            requestFocusInWindow();
+            if (problem != null) showToast(problem, 8000);
+            repaint();
+        });
+        repaint();
+    }
 
     private void closeXboxCloud() {
         if (xcloudPanel == null) return;
@@ -1312,7 +1334,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     private void openSettings(SettingsScreen.Services services, boolean achievementsOnly, Game game) {
-        if (settings != null || embeddedApp != null || nativePlugin != null || xcloudPanel != null || guide != null || intro != null || booting || playing != null) return;
+        if (settings != null || embeddedApp != null || nativePlugin != null || xcloudPanel != null || youtubeTv != null
+                || guide != null || intro != null || booting || playing != null) return;
         settings = new SettingsScreen(this, services, achievementsOnly, game);
         repaint();
     }
@@ -1511,7 +1534,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     private void updateMusic() {
         // not while the first boot's intro (with its own beat) is pending or playing
         MenuAudio.get().musicOn(musicEnabled && revealed && playing == null && intro == null && !introPending && !idleOwnMusic && boss == null
-                && cinema == null && embeddedApp == null && (xcloudPanel == null || !xcloudPanel.streamActive()));
+                && cinema == null && embeddedApp == null && youtubeTv == null
+                && (xcloudPanel == null || !xcloudPanel.streamActive()));
     }
 
     private void buildHomeTiles() {
@@ -1551,7 +1575,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     private boolean refreshAvailable() {
         return !modal() && settings == null && guide == null && !booting && intro == null
                 && !introPending && migration == null && nativePlugin == null && xcloudPanel == null
-                && embeddedApp == null && layoutEditor == null && boss == null && cinema == null
+                && embeddedApp == null && youtubeTv == null && layoutEditor == null && boss == null && cinema == null
                 && !vizFull && idleGames == null;
     }
 
@@ -1591,6 +1615,13 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void navigate(int dx, int dy) {
+        if (youtubeTv != null) {
+            if (dy < 0) youtubeTv.send(YouTubeTvSession.Key.Up);
+            else if (dy > 0) youtubeTv.send(YouTubeTvSession.Key.Down);
+            else if (dx < 0) youtubeTv.send(YouTubeTvSession.Key.Left);
+            else if (dx > 0) youtubeTv.send(YouTubeTvSession.Key.Right);
+            return;
+        }
         if (nativePortPicker != null) { moveNativePort(dy != 0 ? dy : dx); return; }
         hoveredAchievementGame = null;
         if (embeddedApp != null) return;
@@ -1684,6 +1715,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void activate() {
+        if (youtubeTv != null) { youtubeTv.send(YouTubeTvSession.Key.Enter); return; }
         if (nativePortPicker != null) { finishNativePort(nativePortPicker.choices().get(nativePortSel).id()); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.activate(); return; }
         if (nativePlugin != null && migration == null) { nativePlugin.activate(); return; }
@@ -1729,6 +1761,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                 wiiuu.core.PluginStore.Entry plugin = dockPlugins.get(dockSel - Dock.values().length);
                 if (plugin.embeddedPlugin()) { openEmbeddedPlugin(plugin); return; }
                 if (plugin.nativePlugin()) { openNativePlugin(plugin); return; }
+                if (plugin.tvPlugin()) { openYouTubeTv(plugin); return; }
                 if (plugin.externalPlugin() && plugin.id().equals("xcloud")) {
                     openXboxCloud(plugin);
                     return;
@@ -1785,6 +1818,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     public void back() {
+        if (youtubeTv != null) { youtubeTv.send(YouTubeTvSession.Key.Escape); return; }
         if (nativePortPicker != null) { finishNativePort(null); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.back(); return; }
         if (nativePlugin != null && migration == null) { closeNativePlugin(); return; }
@@ -1990,6 +2024,11 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     @Override
     public boolean pressed(int player, wiiuu.input.PadButton b, boolean down) {
         if (down) lastInput = System.currentTimeMillis();
+        if (youtubeTv != null) {
+            if (b == wiiuu.input.PadButton.HOME && down) youtubeTv.close();
+            // A and B use activate/back. The router already handles direction repeat.
+            return b != wiiuu.input.PadButton.A && b != wiiuu.input.PadButton.B;
+        }
         String refreshSource = "pad:" + player + ":" + b;
         if (!down && refreshHold.is(refreshSource)) {
             finishRefresh(refreshSource);
@@ -2113,6 +2152,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void keyPressed(KeyEvent e) {
+                if (youtubeTv != null) {
+                    if (e.getKeyCode() == KeyEvent.VK_ESCAPE || e.getKeyCode() == KeyEvent.VK_F10) youtubeTv.close();
+                    return;
+                }
                 if (nativePortPicker != null) {
                     switch (e.getKeyCode()) {
                         case KeyEvent.VK_UP, KeyEvent.VK_LEFT, KeyEvent.VK_W, KeyEvent.VK_A, KeyEvent.VK_PAGE_UP -> moveNativePort(-1);
@@ -2204,6 +2247,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                if (youtubeTv != null) {
+                    if (e.getButton() == MouseEvent.BUTTON3) youtubeTv.close();
+                    return;
+                }
                 if (nativePortPicker != null) {
                     if (e.getButton() == MouseEvent.BUTTON3) back();
                     else if (e.getButton() == MouseEvent.BUTTON1) {
@@ -2342,6 +2389,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
+                if (youtubeTv != null) return;
                 if (nativePortPicker != null) { moveNativePort(e.getWheelRotation()); return; }
                 hoveredAchievementGame = null;
                 if (xcloudPanel != null) { xcloudPanel.page(e.getWheelRotation()); return; }
@@ -2382,7 +2430,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             if (!refreshAvailable()) refreshHold.cancel();
             else if (refreshHold.tick(holdTime())) toggleCopyParty();
         }
-        if (layoutEditor != null || embeddedApp != null) return;
+        if (layoutEditor != null || embeddedApp != null || youtubeTv != null) return;
         if (migration != null) {
             if (migration.finished()) endMigration(migration, migration.result());
             else {
@@ -2937,6 +2985,19 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         Layout L = geom();
         gc = getGraphicsConfiguration();
+        if (youtubeTv != null) {
+            g.setColor(BG_BOTTOM);
+            g.fillRect(0, 0, getWidth(), getHeight());
+            g.setColor(TEXT);
+            g.setFont(font(Font.BOLD, L.h * 0.06f));
+            drawCentered(g, "YouTube TV", L.w / 2, L.h * 0.47f);
+            g.setColor(TEXT_DIM);
+            g.setFont(font(Font.PLAIN, L.h * 0.028f));
+            drawCentered(g, "HOME or F10 to return to WII-UU", L.w / 2, L.h * 0.53f);
+            g.dispose();
+            Toolkit.getDefaultToolkit().sync();
+            return;
+        }
         if (nativePortPicker != null) {
             paintBackground(g);
             paintTopBarCached(g, L);
@@ -3566,7 +3627,16 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             g.draw(circle);
             Color ic = inDock && dockSel == i ? ACCENT : ICON;
             if (i < items.length) drawDockIcon(g, items[i], r, ic);
-            else {
+            else if (dockPlugins.get(i - items.length).tvPlugin()) {
+                double x = r.getCenterX(), y = r.getCenterY(), size = r.getWidth() * 0.19;
+                Path2D play = new Path2D.Double();
+                play.moveTo(x - size * 0.7, y - size);
+                play.lineTo(x + size, y);
+                play.lineTo(x - size * 0.7, y + size);
+                play.closePath();
+                g.setColor(ic);
+                g.fill(play);
+            } else {
                 g.setColor(ic);
                 g.setFont(font(Font.BOLD, (float) r.getHeight() * 0.52f));
                 drawCentered(g, dockLabel(i).substring(0, 1), (float) r.getCenterX(), (float) (r.getCenterY() + r.getHeight() * 0.18f));

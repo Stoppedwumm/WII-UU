@@ -32,6 +32,12 @@
     "type": "external"
   },
   {
+    "id": "youtube-tv",
+    "name": "YouTube TV",
+    "description": "Open YouTube's full-screen TV interface and browse with a controller or the GamePad.",
+    "type": "tv"
+  },
+  {
     "id": "choccy",
     "name": "Choccy Milk",
     "description": "Open the Choccy Milk library and emulator inside the Wii-UU window, using the current profile.",

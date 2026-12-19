@@ -19,6 +19,7 @@ public final class PluginStore {
     public record Entry(String id, String name, String description, String script, String type) {
         public boolean nativePlugin() { return type.equals("native"); }
         public boolean embeddedPlugin() { return type.equals("embedded"); }
+        public boolean tvPlugin() { return type.equals("tv"); }
         /** Reviewed external desktop companion; no WII-UU plugin runtime required. */
         public boolean externalPlugin() { return type.equals("external"); }
     }
@@ -56,15 +57,17 @@ public final class PluginStore {
                 String type = java.util.Objects.toString(MiniJson.string(row.get("type")), "web");
                 boolean external = "external".equals(type);
                 boolean embedded = "embedded".equals(type);
+                boolean tv = "tv".equals(type);
                 if (!id.matches("[a-z0-9][a-z0-9-]{0,47}")
-                        || !((external || embedded) ? script.isEmpty() : script.matches("[a-z0-9-]+\\.js"))
+                        || !((external || embedded || tv) ? script.isEmpty() : script.matches("[a-z0-9-]+\\.js"))
                         || name.isBlank() || name.length() > 48 || entries.stream().anyMatch(e -> e.id().equals(id)))
                     throw new IOException("Invalid bundled plugin catalog entry");
-                // External apps execute native binaries, so only the explicitly reviewed
-                // Xbox integration is allowed. Never accept arbitrary catalog commands.
-                if (!List.of("web", "native", "external", "embedded").contains(type) || external && !id.equals("xcloud") || embedded && !id.equals("choccy"))
+                // Only bundled integrations may use a dedicated launcher.
+                if (!List.of("web", "native", "external", "embedded", "tv").contains(type)
+                        || external && !id.equals("xcloud") || embedded && !id.equals("choccy")
+                        || tv && !id.equals("youtube-tv"))
                     throw new IOException("Unknown bundled plugin type");
-                if (!external && !embedded) resource("store/" + script);
+                if (!script.isEmpty()) resource("store/" + script);
                 entries.add(new Entry(id, name, java.util.Objects.toString(MiniJson.string(row.get("description")), ""), script, type));
             }
             return List.copyOf(entries);
@@ -137,11 +140,11 @@ public final class PluginStore {
     }
     private static synchronized void prepare(Config config) throws IOException {
         Path dir = Files.createDirectories(runtime(config));
-        for (String file : List.of("package.json", "package-lock.json", "main.cjs", "api.cjs", "native-api.cjs", "native-host.cjs", "auth-window.cjs"))
+        for (String file : List.of("package.json", "package-lock.json", "main.cjs", "api.cjs", "native-api.cjs", "native-host.cjs", "auth-window.cjs", "youtube-tv.cjs"))
             copy("host/" + file, dir.resolve(file));
         copy("catalog.json", dir.resolve("catalog.json"));
         Files.createDirectories(dir.resolve("store"));
-        for (Entry entry : CATALOG) if (!entry.externalPlugin() && !entry.embeddedPlugin()) copy("store/" + entry.script(), dir.resolve("store").resolve(entry.script()));
+        for (Entry entry : CATALOG) if (!entry.script().isEmpty()) copy("store/" + entry.script(), dir.resolve("store").resolve(entry.script()));
     }
     private static void copy(String name, Path target) throws IOException {
         byte[] content = resource(name);
@@ -224,6 +227,32 @@ public final class PluginStore {
         return process;
     }
 
+    public static synchronized Process startYouTubeTv(Config config, Entry entry, int x, int y) throws IOException {
+        if (!CATALOG.contains(entry) || !entry.tvPlugin()) throw new IOException("Unknown TV plugin");
+        return startWindow(config, entry, runtime(config).resolve("youtube-tv.cjs").toAbsolutePath().toString(),
+                config.userHome().toAbsolutePath().toString(), Integer.toString(x), Integer.toString(y));
+    }
+
+    /** Caller holds the store lock across runtime checks and process registration. */
+    private static Process startWindow(Config config, Entry entry, String... arguments) throws IOException {
+        if (!enabled(config, entry)) throw new IOException("Plugin is disabled");
+        if (installing || !ready(config))
+            throw new IOException("Install the plugin runtime in Settings > System > Plugin store (Node.js/npm required)");
+        Process old = RUNNING.get(key(config, entry));
+        if (old != null && old.isAlive()) throw new IOException(entry.name() + " is already open. Switch to its window.");
+        prepare(config);
+        List<String> command = new ArrayList<>();
+        command.add(executable(config).toString());
+        command.addAll(List.of(arguments));
+        ProcessBuilder builder = new ProcessBuilder(command)
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log(config, "plugin-" + entry.id() + ".log").toFile()));
+        builder.environment().remove("ELECTRON_RUN_AS_NODE");
+        Process process = builder.start();
+        RUNNING.put(key(config, entry), process);
+        process.onExit().thenAccept(p -> RUNNING.remove(key(config, entry), p));
+        return process;
+    }
+
     public static void launch(Config config, Entry entry, Consumer<String> report) {
         Thread thread = new Thread(() -> {
             try {
@@ -236,19 +265,11 @@ public final class PluginStore {
                         report.accept("Open Xbox Cloud Gaming from the WII-UU dock to use its native login and catalog.");
                         return;
                     }
-                    if (entry.embeddedPlugin() || entry.nativePlugin()) throw new IOException("Open this native plugin from the WII-UU bottom bar");
-                    if (installing || !ready(config)) throw new IOException("Install the plugin runtime in Settings > System > Plugin store (Node.js/npm required)");
-                    Process old = RUNNING.get(key(config, entry));
-                    if (old != null && old.isAlive()) { report.accept(entry.name() + " is already open. Switch to its window."); return; }
-                    prepare(config);
-                    ProcessBuilder builder = new ProcessBuilder(executable(config).toString(), runtime(config).toAbsolutePath().toString(),
-                            entry.id(), config.userHome().toAbsolutePath().toString(), config.romBase().toAbsolutePath().toString())
-                            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log(config, "plugin-" + entry.id() + ".log").toFile()));
-                    builder.environment().remove("ELECTRON_RUN_AS_NODE");
-                    Process process = builder.start();
-                    RUNNING.put(key(config, entry), process);
+                    if (entry.embeddedPlugin() || entry.nativePlugin() || entry.tvPlugin())
+                        throw new IOException("Open this app from the WII-UU bottom bar");
+                    Process process = startWindow(config, entry, runtime(config).toAbsolutePath().toString(), entry.id(),
+                            config.userHome().toAbsolutePath().toString(), config.romBase().toAbsolutePath().toString());
                     process.onExit().thenAccept(p -> {
-                        RUNNING.remove(key(config, entry), p);
                         if (p.exitValue() != 0 && enabled(config, entry)) report.accept(entry.name() + " could not start. See " + config.logDir().resolve("plugin-" + entry.id() + ".log"));
                     });
                 }

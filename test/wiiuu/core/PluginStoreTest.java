@@ -38,6 +38,18 @@ public final class PluginStoreTest {
         PluginStore.setEnabled(config, embedded, true);
         if (!PluginStore.active(new Config(config.home())).contains(embedded)) throw new AssertionError("Embedded activation not saved");
         PluginStore.setEnabled(config, embedded, false);
+        var tv = PluginStore.catalog().stream().filter(PluginStore.Entry::tvPlugin).findFirst().orElseThrow();
+        if (!tv.id().equals("youtube-tv") || !tv.script().isEmpty() || tv.externalPlugin())
+            throw new AssertionError("TV plugin catalog contract");
+        PluginStore.setEnabled(config, tv, true);
+        if (!PluginStore.active(new Config(config.home())).contains(tv)) throw new AssertionError("TV activation not saved");
+        try {
+            PluginStore.startYouTubeTv(config, tv, 0, 0);
+            throw new AssertionError("TV should require the shared plugin runtime");
+        } catch (java.io.IOException expected) {
+            if (!expected.getMessage().contains("Settings > System > Plugin store")) throw expected;
+        }
+        PluginStore.setEnabled(config, tv, false);
         // A running native process must count as game mode for phone input, but
         // another user's processes and already-exited processes must not.
         var external = PluginStore.catalog().stream().filter(PluginStore.Entry::externalPlugin)
