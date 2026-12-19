@@ -971,6 +971,10 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     public String launchFromPad(Game game) {
         CompletableFuture<String> result = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
+            if (view.youtubeTvShowing()) {
+                result.complete("Press HOME to close YouTube TV before launching a game.");
+                return;
+            }
             try {
                 launcher.launch(game);
                 result.complete(null);

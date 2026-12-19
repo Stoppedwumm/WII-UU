@@ -1,0 +1,83 @@
+'use strict';
+
+const { app, BrowserWindow, Menu, screen } = require('electron');
+const path = require('node:path');
+const readline = require('node:readline');
+
+const tvUrl = 'https://www.youtube.com/tv';
+const tvUserAgent = 'Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)';
+const remoteKeys = new Set(['Left', 'Right', 'Up', 'Down', 'Enter', 'Escape']);
+const [home, x, y] = process.argv.slice(2);
+const position = { x: Number(x), y: Number(y) };
+if (!home || !Number.isInteger(position.x) || !Number.isInteger(position.y)) {
+    throw new Error('YouTube TV requires a WII-UU profile and TV position');
+}
+
+app.setPath('userData', path.join(home, 'plugin-data', 'youtube-tv'));
+
+function permitted(url) {
+    const target = new URL(url);
+    if (target.username || target.password) return false;
+    if (target.origin === 'https://consent.youtube.com') return true;
+    return target.origin === 'https://www.youtube.com'
+        && (target.pathname === '/tv' || target.pathname.startsWith('/tv/'));
+}
+
+function fail(error) {
+    console.error('YouTube TV:', error.message);
+    app.exit(1);
+}
+
+app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    const { bounds } = screen.getDisplayNearestPoint(position);
+    const win = new BrowserWindow({
+        ...bounds, show: false, fullscreen: true, backgroundColor: '#0f0f0f', title: 'YouTube TV',
+        webPreferences: {
+            sandbox: true, contextIsolation: true, nodeIntegration: false,
+            webSecurity: true, webviewTag: false
+        }
+    });
+    const contents = win.webContents;
+    contents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    contents.session.setPermissionCheckHandler(() => false);
+    contents.session.on('will-download', event => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-navigate', event => {
+        if (!permitted(event.url)) event.preventDefault();
+    });
+    contents.on('will-redirect', event => {
+        if (event.isMainFrame && !permitted(event.url)) event.preventDefault();
+    });
+    contents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown') return;
+        if (input.key === 'F10' || ((input.control || input.meta) && input.key.toLowerCase() === 'q')) {
+            event.preventDefault();
+            win.close();
+        }
+    });
+    contents.on('render-process-gone', (_event, details) => fail(new Error(details.reason)));
+
+    // The main process receives a fixed set of remote commands from WII-UU over stdin.
+    // No preload or renderer IPC is exposed to the website.
+    let loaded = false;
+    const remote = readline.createInterface({ input: process.stdin, terminal: false });
+    remote.on('line', keyCode => {
+        if (!loaded || win.isDestroyed() || !remoteKeys.has(keyCode)) return;
+        contents.sendInputEvent({ type: 'keyDown', keyCode });
+        contents.sendInputEvent({ type: 'keyUp', keyCode });
+    });
+    remote.on('close', () => app.quit());
+
+    const timeout = setTimeout(() => fail(new Error('The TV page took too long to load')), 30_000);
+    try {
+        contents.setUserAgent(tvUserAgent);
+        await win.loadURL(tvUrl);
+        loaded = true;
+        win.show();
+    } finally {
+        clearTimeout(timeout);
+    }
+}).catch(fail);
+
+app.on('window-all-closed', () => app.quit());
