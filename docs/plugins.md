@@ -6,8 +6,9 @@ Open them with the mouse or controller A. Deactivation removes the icon and clos
 website login data stays in your WII-UU data folder. For larger catalogs, use Left/Right or scroll
 on the dock to reach the next group of icons.
 
-The runtime installer needs **Node.js 22.12 or newer with npm on PATH**, internet access and space
-for Electron/Chromium. WII-UU itself still builds and runs with Java 17 and has no npm dependency.
+The runtime installer downloads a portable Node.js distribution with npm into `plugin-runtime/node`
+in your WII-UU data folder, then installs Electron. Setup requires internet access and disk space
+for both downloads. Repair reuses the downloaded Node.js distribution when it is intact.
 Installation output is in `logs/plugin-runtime.log` in your WII-UU data folder. Website apps open
 in their own browser windows on Windows, macOS and Linux; native apps render inside the WII-UU menu.
 Close apps before repairing/updating the runtime. Native apps reuse the installed runtime in Node

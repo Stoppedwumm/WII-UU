@@ -30,7 +30,8 @@ See [contribute.md](contribute.md) for development setup, pull requests, tests, 
 ## JavaScript apps
 
 Activate bundled apps in **Settings > System > Plugin store**. Their icons appear in the bottom
-bar alongside Settings. The one-time browser runtime installation needs Node.js 22.12+ with npm.
+bar alongside Settings. The browser runtime installer downloads and sets up portable Node.js and
+npm in your WII-UU data folder.
 Plugin files live in the source and use `Plugin("Name").loadSite(url)` with navigation restrictions
 and optional ROM/download folder routing. Native apps use `NPlugin`, panel entries and JavaScript
 button callbacks rendered directly by WII-UU, including async API requests and downloads. See [the plugin guide](docs/plugins.md) for the API,
@@ -242,8 +243,8 @@ The session's log is in `$XDG_RUNTIME_DIR/wiiuu-session.log`.
 
 ## YouTube TV mode
 
-Open **Settings → System → Plugin store**, install the shared plugin runtime if needed
-(Node.js 22.12+ with npm), and activate **YouTube TV**. The bottom-bar shortcut opens
+Open **Settings → System → Plugin store**, install the shared plugin runtime if needed,
+and activate **YouTube TV**. The bottom-bar shortcut opens
 YouTube’s TV interface full screen on the display WII-UU is using.
 
 Use the controller or paired WII-UU GamePad to browse with the D-pad or left stick,
