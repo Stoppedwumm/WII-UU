@@ -2026,14 +2026,14 @@ public final class SettingsScreen {
     private List<Changelog.Entry> releaseNotes = List.of();
     private boolean updating;
 
-    private String pluginStatus = "Install the plugin runtime once; Node.js 22.12+ with npm is required.";
+    private String pluginStatus = "The shared plugin runtime sets up its own portable Node.js and npm.";
     private volatile String xcloudRuntimeStatus = "Native game catalog and Microsoft device-code login; portable Chrome for WebRTC.";
     private Page pluginStorePage() {
         return new Page("Plugin store", () -> {
             List<Row> rows = new ArrayList<>();
             rows.add(new Info("Bundled apps appear in the bottom bar. Xbox Cloud Gaming has a native login/catalog and an isolated portable Chromium player."));
-            rows.add(new Action("Install / repair plugin runtime", "Downloads the shared JavaScript and browser runtime using npm. Close plugin apps first.", () -> {
-                pluginStatus = "Installing browser runtime...";
+            rows.add(new Action("Install / repair plugin runtime", "Sets up portable Node.js and the browser in your WII-UU data folder. Close plugin apps first.", () -> {
+                pluginStatus = "Setting up portable Node.js and the browser...";
                 wiiuu.core.PluginStore.install(config, message -> SwingUtilities.invokeLater(() -> {
                     pluginStatus = message;
                     reload(false);

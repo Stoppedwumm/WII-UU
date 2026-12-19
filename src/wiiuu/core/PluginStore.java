@@ -2,10 +2,12 @@ package wiiuu.core;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.ArrayList;
 import java.util.List;
@@ -160,18 +162,7 @@ public final class PluginStore {
         return Files.createDirectories(config.logDir()).resolve(name);
     }
     public static synchronized boolean installing() { return installing; }
-    private static String npm() {
-        // Desktop launches on macOS often omit Homebrew/MacPorts from PATH.
-        String search = System.getenv().getOrDefault("PATH", "") + java.io.File.pathSeparator
-                + "/opt/homebrew/bin" + java.io.File.pathSeparator + "/usr/local/bin" + java.io.File.pathSeparator + "/opt/local/bin";
-        for (String directory : search.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))) {
-            if (directory.isBlank()) continue;
-            Path candidate = Path.of(directory).resolve("npm");
-            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) return candidate.toAbsolutePath().toString();
-        }
-        return "npm";
-    }
-    /** Requires Node.js/npm on PATH; only the explicit Settings install action downloads a runtime. */
+    /** Only the explicit Settings install action downloads portable Node.js and the browser. */
     public static void install(Config config, Consumer<String> done) {
         synchronized (PluginStore.class) {
             if (installing) { done.accept("The plugin runtime is already installing."); return; }
@@ -179,33 +170,59 @@ public final class PluginStore {
             installing = true;
         }
         Thread thread = new Thread(() -> {
-            Process process = null;
             String result;
             try {
-                prepare(config);
-                List<String> command = windows() ? List.of("cmd.exe", "/d", "/c", "npm.cmd", "ci", "--no-audit", "--no-fund", "--engine-strict")
-                        : List.of(npm(), "ci", "--no-audit", "--no-fund", "--engine-strict");
-                ProcessBuilder builder = new ProcessBuilder(command).directory(runtime(config).toFile())
-                        .redirectErrorStream(true).redirectOutput(log(config, "plugin-runtime.log").toFile());
-                if (!windows() && Path.of(command.get(0)).isAbsolute()) {
-                    String bin = Path.of(command.get(0)).getParent().toString();
-                    builder.environment().put("PATH", bin + java.io.File.pathSeparator + builder.environment().getOrDefault("PATH", ""));
-                }
-                process = builder.start();
-                if (!process.waitFor(20, TimeUnit.MINUTES)) throw new IOException("Runtime installation timed out");
-                if (process.exitValue() != 0 || !Files.isRegularFile(executable(config)))
-                    throw new IOException("Installation failed; see " + log(config, "plugin-runtime.log"));
-                Files.write(runtime(config).resolve("installed-lock"), resource("host/package-lock.json"));
+                installRuntime(config);
                 result = "Plugin runtime installed. Activate an app to add it to the bottom bar.";
-            } catch (Exception e) { result = "Could not install plugin runtime: " + e.getMessage() + ". Node.js 22.12+ with npm must be installed."; }
-            finally {
-                if (process != null && process.isAlive()) { process.descendants().forEach(ProcessHandle::destroy); process.destroy(); }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                result = "Plugin runtime installation interrupted.";
+            } catch (Exception error) {
+                result = "Could not install plugin runtime: " + error.getMessage();
+            } finally {
                 synchronized (PluginStore.class) { installing = false; }
             }
             done.accept(result);
         }, "plugin-runtime-install");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private static void installRuntime(Config config) throws IOException, InterruptedException {
+        Path root = Files.createDirectories(runtime(config).toAbsolutePath().normalize());
+        try (FileChannel channel = FileChannel.open(root.resolve(".install-lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             var lock = channel.tryLock()) {
+            if (lock == null) throw new IOException("Another WII-UU instance is installing the plugin runtime");
+            Path log = log(config, "plugin-runtime.log");
+            Files.writeString(log, "Setting up portable Node.js and the plugin runtime.\n");
+            PortableNode node = PortableNode.install(root.resolve("node"), log);
+            prepare(config);
+            ProcessBuilder builder = new ProcessBuilder(node.executable().toString(), node.npmCli().toString(),
+                    "ci", "--no-audit", "--no-fund", "--engine-strict")
+                    .directory(root.toFile()).redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.appendTo(log.toFile()));
+            Map<String, String> environment = builder.environment();
+            if (windows()) environment.keySet().removeIf("PATH"::equalsIgnoreCase);
+            String path = System.getenv("PATH");
+            environment.put("PATH", node.executable().getParent()
+                    + (path == null || path.isEmpty() ? "" : java.io.File.pathSeparator + path));
+
+            Path marker = root.resolve("installed-lock");
+            // npm ci replaces node_modules. Only mark it ready once all install scripts succeed.
+            Files.deleteIfExists(marker);
+            Process process = builder.start();
+            try {
+                if (!process.waitFor(20, TimeUnit.MINUTES)) throw new IOException("Runtime installation timed out. See " + log);
+                if (process.exitValue() != 0 || !Files.isRegularFile(executable(config)))
+                    throw new IOException("Installation failed. See " + log);
+                copy("host/package-lock.json", marker);
+            } finally {
+                if (process.isAlive()) {
+                    process.descendants().forEach(ProcessHandle::destroyForcibly);
+                    process.destroyForcibly();
+                }
+            }
+        }
     }
     /** Starts the reviewed JS host in Node mode; the view is rendered by Java, not Chromium. */
     public static synchronized Process startNative(Config config, Entry entry) throws IOException {
@@ -237,7 +254,7 @@ public final class PluginStore {
     private static Process startWindow(Config config, Entry entry, String... arguments) throws IOException {
         if (!enabled(config, entry)) throw new IOException("Plugin is disabled");
         if (installing || !ready(config))
-            throw new IOException("Install the plugin runtime in Settings > System > Plugin store (Node.js/npm required)");
+            throw new IOException("Install the plugin runtime in Settings > System > Plugin store");
         Process old = RUNNING.get(key(config, entry));
         if (old != null && old.isAlive()) throw new IOException(entry.name() + " is already open. Switch to its window.");
         prepare(config);
