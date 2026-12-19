@@ -247,6 +247,9 @@ Open **Settings → System → Plugin store**, install the shared plugin runtime
 and activate **YouTube TV**. The bottom-bar shortcut opens
 YouTube’s TV interface full screen on the display WII-UU is using.
 
+WII-UU uses the modern TV profile by default. Turn on **YouTube TV compatibility mode** in the
+Plugin store to reopen YouTube with its PS4 profile.
+
 Use the controller or paired WII-UU GamePad to browse with the D-pad or left stick,
 press **A** to select, and press **B** to go back. **HOME** closes the TV window and
 returns to WII-UU. With a keyboard, use the arrows, **Enter**, **Esc** to go back,

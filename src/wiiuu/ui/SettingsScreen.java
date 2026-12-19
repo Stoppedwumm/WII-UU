@@ -2073,6 +2073,10 @@ public final class SettingsScreen {
                             wiiuu.core.PluginStore.setEnabled(config, entry, enabled);
                             view.reloadPluginDock();
                         }));
+                if (entry.tvPlugin()) {
+                    rows.add(toggle("YouTube TV compatibility mode", "Use the PS4 profile the next time YouTube TV opens.",
+                            wiiuu.core.PluginStore.YOUTUBE_TV_COMPATIBILITY, false, null));
+                }
             }
             return rows;
         });
