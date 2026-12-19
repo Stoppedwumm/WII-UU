@@ -14,6 +14,7 @@ public final class PluginStoreTest {
             Thread.sleep(30_000);
             return;
         }
+        checkPortableNodePackages();
         Config config = new Config(Files.createTempDirectory("wiiuu-plugin-test-"));
         if (PluginStore.catalog().isEmpty() || !PluginStore.active(config).isEmpty()) throw new AssertionError("Default activation");
         var plugin = PluginStore.catalog().get(0);
@@ -86,5 +87,31 @@ public final class PluginStoreTest {
         finished.complete(null);
         if(PluginStore.externalRunning(config))throw new AssertionError("RTC still tracked after cleanup");
         System.out.println("Plugin activation, persistence, native process and runtime gating passed");
+    }
+
+    private static void checkPortableNodePackages() throws Exception {
+        String[][] platforms = {
+                {"Linux", "amd64", "linux-x64"}, {"Linux", "aarch64", "linux-arm64"},
+                {"Mac OS X", "x86_64", "darwin-x64"}, {"Mac OS X", "aarch64", "darwin-arm64"},
+                {"Windows 11", "amd64", "win-x64"}, {"Windows 11", "aarch64", "win-arm64"}
+        };
+        Path root = Path.of("portable-node");
+        for (String[] platform : platforms) {
+            var archive = PortableNode.archiveFor(platform[0], platform[1]);
+            boolean windows = platform[0].startsWith("Windows");
+            if (!archive.filename().endsWith(platform[2] + (windows ? ".zip" : ".tar.gz"))
+                    || !archive.sha256().matches("[0-9a-f]{64}"))
+                throw new AssertionError("Unexpected Node.js asset for " + platform[0] + " " + platform[1]);
+            var node = archive.installation(root);
+            if (!node.executable().equals(root.resolve(windows ? "node.exe" : "bin/node"))
+                    || !node.npmCli().equals(root.resolve(windows ? "node_modules/npm/bin/npm-cli.js" : "lib/node_modules/npm/bin/npm-cli.js")))
+                throw new AssertionError("Unexpected portable Node.js or npm path");
+        }
+        try {
+            PortableNode.archiveFor("Linux", "armv7l");
+            throw new AssertionError("No matching portable Node.js package should be available on ARMv7");
+        } catch (java.io.IOException expected) {
+            if (!expected.getMessage().contains("No portable Node.js package")) throw expected;
+        }
     }
 }
