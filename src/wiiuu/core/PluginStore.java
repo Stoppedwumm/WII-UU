@@ -18,6 +18,8 @@ import java.util.function.Consumer;
 
 /** Source-bundled JavaScript apps. Remote websites have no Java or Node bridge. */
 public final class PluginStore {
+    public static final String YOUTUBE_TV_COMPATIBILITY = "plugin.youtube-tv.compatibility";
+
     public record Entry(String id, String name, String description, String script, String type) {
         public boolean nativePlugin() { return type.equals("native"); }
         public boolean embeddedPlugin() { return type.equals("embedded"); }
@@ -246,8 +248,9 @@ public final class PluginStore {
 
     public static synchronized Process startYouTubeTv(Config config, Entry entry, int x, int y) throws IOException {
         if (!CATALOG.contains(entry) || !entry.tvPlugin()) throw new IOException("Unknown TV plugin");
+        String profile = config.getBool(YOUTUBE_TV_COMPATIBILITY, false) ? "compatibility" : "modern";
         return startWindow(config, entry, runtime(config).resolve("youtube-tv.cjs").toAbsolutePath().toString(),
-                config.userHome().toAbsolutePath().toString(), Integer.toString(x), Integer.toString(y));
+                config.userHome().toAbsolutePath().toString(), Integer.toString(x), Integer.toString(y), profile);
     }
 
     /** Caller holds the store lock across runtime checks and process registration. */

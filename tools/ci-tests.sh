@@ -115,6 +115,7 @@ npm ci --prefix build/plugin-host --no-audit --no-fund --engine-strict
 # Chromium's sandbox cannot initialize on restricted CI hosts. Only this local fixture disables it.
 build/plugin-host/node_modules/.bin/electron test/plugins/browser-smoke.cjs --no-sandbox --ozone-platform=headless --disable-gpu
 build/plugin-host/node_modules/.bin/electron test/plugins/youtube-tv-smoke.cjs --no-sandbox --ozone-platform=headless --disable-gpu
+WIIUU_TEST_YOUTUBE_TV_COMPATIBILITY=1 build/plugin-host/node_modules/.bin/electron test/plugins/youtube-tv-smoke.cjs --no-sandbox --ozone-platform=headless --disable-gpu
 ELECTRON_RUN_AS_NODE=1 build/plugin-host/node_modules/.bin/electron --test test/plugins/native.test.cjs
 WIIUU_CI_COMMAND_7
     run_check "Validate portable Xbox WebRTC player dependencies and bundle" bash -euo pipefail -s <<'WIIUU_CI_COMMAND_8'
