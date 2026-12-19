@@ -3,6 +3,9 @@
 What changed in each WII-UU release, newest first. WII-UU shows these notes after an update,
 in Settings > General > What's new, and before installing an update.
 
+## 2.2.6 (2026-12-19)
+- Add YouTube TV mode to the WII-UU home screen.
+
 ## 2.2.5 (2026-12-10)
 - Android QOL
 
