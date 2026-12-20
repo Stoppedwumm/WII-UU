@@ -255,6 +255,10 @@ press **A** to select, and press **B** to go back. **HOME** closes the TV window
 returns to WII-UU. With a keyboard, use the arrows, **Enter**, **Esc** to go back,
 and **F10** to exit. YouTube’s TV session is saved separately for each WII-UU profile.
 
+In a game or plugin, hold **HOME** and rotate the right stick around its outer edge
+like a knob. Clockwise raises the host's volume and counterclockwise lowers it. The
+TV shows the volume while you adjust it. A plain **HOME** press takes effect on release.
+
 ## OpenBased videos
 
 WII-UU can show the movies and episodes on an [OpenBased](https://github.com/Stoppedwumm/openbased)

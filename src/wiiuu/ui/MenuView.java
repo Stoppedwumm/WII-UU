@@ -370,7 +370,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     private Screen screen = Screen.HOME;
     private GameSystem openSystem;
     /** OpenBased's cinema screen, while it's open */
-    private Cinema cinema;
+    private volatile Cinema cinema;
     private int homeSel;
     private final List<Tile> tiles = new ArrayList<>();
     private int sel;
@@ -940,7 +940,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     // ---- the boss fight (Settings > Developer) -------------------------------------------------------
 
-    private BossFight boss;
+    private volatile BossFight boss;
 
     /** Starts the boss fight against WII-UU (it has a gun). */
     void startBoss() {
@@ -1201,10 +1201,19 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     private SettingsScreen settings;
-    private NativePluginScreen nativePlugin;
+    private volatile NativePluginScreen nativePlugin;
     private volatile EmbeddedAppSession embeddedApp;
-    private XboxCloudNativeScreen xcloudPanel;
-    private YouTubeTvSession youtubeTv;
+    private volatile XboxCloudNativeScreen xcloudPanel;
+    private volatile YouTubeTvSession youtubeTv;
+
+    public Object volumeContext() {
+        Object app = embeddedApp;
+        if (app == null) app = youtubeTv;
+        if (app == null) app = xcloudPanel;
+        if (app == null) app = nativePlugin;
+        if (app == null) app = cinema;
+        return app != null ? app : boss;
+    }
 
     public boolean youtubeTvShowing() {
         return youtubeTv != null;

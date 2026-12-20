@@ -45,7 +45,8 @@ app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     const { bounds } = screen.getDisplayNearestPoint(position);
     const win = new BrowserWindow({
-        ...bounds, show: false, fullscreen: true, backgroundColor: '#0f0f0f', title: 'YouTube TV',
+        ...bounds, show: false, fullscreen: process.platform !== 'darwin', simpleFullscreen: process.platform === 'darwin',
+        backgroundColor: '#0f0f0f', title: 'YouTube TV',
         webPreferences: {
             sandbox: true, contextIsolation: true, nodeIntegration: false,
             webSecurity: true, webviewTag: false

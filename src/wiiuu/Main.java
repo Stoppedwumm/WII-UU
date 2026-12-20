@@ -38,9 +38,11 @@ import wiiuu.net.DsuServer;
 import wiiuu.net.GamepadServer;
 import wiiuu.screen.AudioStreamer;
 import wiiuu.screen.ScreenStreamer;
+import wiiuu.screen.SystemVolume;
 import wiiuu.ui.MenuView;
 import wiiuu.ui.SettingsScreen;
 import wiiuu.ui.UserSelectScreen;
+import wiiuu.ui.VolumeOverlay;
 
 /** WII-UU: a Wii U styled emulator launcher with a phone-as-GamePad web server. */
 public final class Main implements MenuView.Actions, GamepadServer.Host, Launcher.Listener {
@@ -59,6 +61,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     /** reasons for no split screens already shown this session (each once) */
     private final java.util.Set<String> shownSplitProblem = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final InputRouter router;
+    private final VolumeOverlay volumeOverlay = new VolumeOverlay();
     /** A single reader of the physical controllers survives the pre-login to menu transition. */
     private StartupPads startupPads;
 
@@ -116,6 +119,8 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         launcher.addListener(openBased);
         this.router = new InputRouter(new KeyMap(config),
                 () -> launcher.isRunning() || wiiuu.core.PluginStore.externalRunning(config));
+        SystemVolume volume = new SystemVolume(level -> SwingUtilities.invokeLater(() -> volumeOverlay.show(frame, level)));
+        router.setVolumeGesture(this::volumeContext, volume::turn);
         // type each emulator's own default keys (Dolphin, PPSSPP, mGBA, melonDS, ...), so nothing needs mapping
         router.setKeyProfile(() -> {
             Game g = launcher.current();
@@ -167,6 +172,14 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
             return r;
         });
         Runtime.getRuntime().addShutdownHook(new Thread(dual::end, "split-cleanup"));
+    }
+
+    private Object volumeContext() {
+        Object game = launcher.activeSession();
+        if (game != null) return game;
+        MenuView current = view;
+        Object app = current == null ? null : current.volumeContext();
+        return app != null ? app : wiiuu.core.PluginStore.runningSession(config);
     }
 
     /** Whether WII-UU types keys into this game's emulator (else the phone is a virtual controller or DSU). */

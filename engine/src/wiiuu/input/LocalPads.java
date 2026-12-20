@@ -16,7 +16,7 @@ import wiiuu.core.Joysticks;
  * Real controllers (USB / Bluetooth pads) in WII-UU's own menu, on Linux: Java has no gamepad API,
  * so each controller's input devices are read directly. Buttons come from its event device
  * (/dev/input/eventN), where every button has a standard code by position (BTN_SOUTH, BTN_EAST,
- * ...); the left stick from its joystick device (/dev/input/jsN), which the kernel scales to
+ * ...); the sticks from its joystick device (/dev/input/jsN), which the kernel scales to
  * ±32767 whatever the pad. Both are readable by the logged-in user (udev's "uaccess").
  *
  * <p>They drive the menu through WII-UU's InputRouter like a phone does, as players -1, -2, ...,
@@ -149,11 +149,17 @@ public final class LocalPads {
         }
     }
 
-    /** The left stick, from the joystick device (axes 0 and 1, already scaled to ±32767). */
+    /** Sticks from the joystick device, with values already scaled to ±32767. */
     private void readSticks(Joysticks.Device d, int player) {
         Path node = Path.of("/dev/input", d.js());
+        int[] right = {-1, -1};
+        try {
+            right = rightStickAxes(Files.readString(Path.of("/sys/class/input", d.js(), "device/capabilities/abs")));
+        } catch (IOException | NumberFormatException ignored) {
+            // The left stick is still usable if the kernel's axis bitmap is unavailable.
+        }
         try (InputStream in = Files.newInputStream(node)) {
-            pumpSticks(in, player);
+            pumpSticks(in, player, right);
         } catch (IOException e) {
             // unplugged, or no permission (the event device says so)
         } finally {
@@ -162,18 +168,30 @@ public final class LocalPads {
     }
 
     /** Reads js_events (8 bytes each) until the stream ends. */
-    void pumpSticks(InputStream in, int player) throws IOException {
-        {
-            byte[] buf = new byte[8];
-            ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
-            float x = 0, y = 0;
-            while (in.readNBytes(buf, 0, 8) == 8) {
-                int value = bb.getShort(4), type = buf[6] & 0x7f, number = buf[7] & 0xff;   // 0x80: initial state
-                if (type != 2 || number > 1) continue;
-                if (number == 0) x = value / 32767f;
-                else y = value / 32767f;
-                router.stick(player, 0, x, y);
-            }
+    static int[] rightStickAxes(String capabilities) {
+        String low = capabilities.strip().replaceFirst("^.*\\s", "");
+        int bits = Integer.parseInt(low.substring(Math.max(0, low.length() - 2)), 16);
+        // joydev numbers supported EV_ABS codes in ascending order. Some pads use Z/RZ.
+        int x = (bits & 0x18) == 0x18 ? 3 : 2;
+        int y = x == 3 ? 4 : 5;
+        int xy = (1 << x) | (1 << y);
+        if ((bits & xy) != xy) return new int[]{-1, -1};
+        return new int[]{Integer.bitCount(bits & ((1 << x) - 1)), Integer.bitCount(bits & ((1 << y) - 1))};
+    }
+
+    void pumpSticks(InputStream in, int player, int[] right) throws IOException {
+        byte[] buf = new byte[8];
+        ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        float[] x = new float[2], y = new float[2];
+        while (in.readNBytes(buf, 0, 8) == 8) {
+            int type = buf[6] & 0x7f, number = buf[7] & 0xff;   // 0x80: initial state
+            if (type != 2) continue;
+            int stick = number == right[0] || number == right[1] ? 1 : 0;
+            if (stick == 0 && number > 1) continue;
+            float value = Math.max(-1f, bb.getShort(4) / 32767f);
+            if (number == (stick == 0 ? 0 : right[0])) x[stick] = value;
+            else y[stick] = value;
+            router.stick(player, stick, x[stick], y[stick]);
         }
     }
 

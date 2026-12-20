@@ -6,6 +6,7 @@ in Settings > General > What's new, and before installing an update.
 ## 2.2.6 (2026-12-19)
 - Add YouTube TV mode to the WII-UU home screen.
 - Use the modern YouTube TV profile by default and offer a PS4 compatibility option.
+- Hold HOME and rotate the right stick to adjust system volume in games and plugins, with a TV overlay.
 - Set up portable Node.js and npm automatically when installing the shared plugin runtime.
 
 ## 2.2.5 (2026-12-10)

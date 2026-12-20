@@ -661,11 +661,20 @@ function reconnect() {
 const queue = []; let sticks = {}; let inflight = false;
 let touchMove = null, motionLine = null;   // coalesced: only the newest matters
 function sendButton(b, down) {
+  if (b === "HOME" && sticks[1]) { queue.push(sticks[1]); delete sticks[1]; }
   queue.push("b " + b + " " + (down ? 1 : 0));
   if (down && S.haptics && navigator.vibrate) navigator.vibrate(8);
   flush();
 }
-function sendStick(i, x, y) { sticks[i] = "s " + i + " " + x.toFixed(3) + " " + y.toFixed(3); flush(); }
+function sendStick(i, x, y) {
+  const line = "s " + i + " " + x.toFixed(3) + " " + y.toFixed(3);
+  // Preserve the path of a turn while a previous input request is in flight.
+  if (i === 1 && held.has("HOME") && queue.length < 48) {
+    delete sticks[1];
+    queue.push(line);
+  } else sticks[i] = line;
+  flush();
+}
 async function flush() {
   if (inflight || !S.id) return;
   const lines = queue.splice(0).concat(Object.values(sticks));
@@ -674,7 +683,11 @@ async function flush() {
   sticks = {}; touchMove = null; motionLine = null;
   if (!lines.length) return;
   inflight = true;
-  try { await api("/api/input", { method: "POST", headers: { "Content-Type": "text/plain" }, body: lines.join("\n") }); }
+  try {
+    const r = await api("/api/input", { method: "POST", headers: { "Content-Type": "text/plain" }, body: lines.join("\n") });
+    const taps = r.ok ? Number(r.headers.get("X-Wiiuu-Home-Taps")) : 0;
+    for (let i = 0; i < taps; i++) onHome();
+  }
   catch (e) { /* status poll reports connectivity */ }
   finally { inflight = false; if (queue.length || Object.keys(sticks).length || touchMove || motionLine) flush(); }
 }
@@ -1597,10 +1610,20 @@ const touches = new Map(); // pointerId -> state
 const held = new Map();    // button -> number of fingers holding it
 
 function press(b) { const n = held.get(b) || 0; held.set(b, n + 1); if (n === 0) { sendButton(b, true); mark(b, true); } }
-function release(b) { const n = held.get(b) || 0; if (n <= 1) { held.delete(b); if (n === 1) { sendButton(b, false); mark(b, false); } } else held.set(b, n - 1); }
+function release(b, cancelled = false) {
+  const n = held.get(b) || 0;
+  if (n > 1) { held.set(b, n - 1); return; }
+  held.delete(b);
+  if (n !== 1) return;
+  if (b === "HOME" && cancelled === true) { queue.push("b HOME cancel"); flush(); }
+  else {
+    sendButton(b, false);
+    if (b === "HOME" && (!S.id || S.player <= 0)) onHome();
+  }
+  mark(b, false);
+}
 function mark(b, on) {
   document.querySelectorAll('[data-b="' + b + '"],[data-dir="' + b + '"]').forEach((el) => el.classList.toggle("on", on));
-  if (b === "HOME" && on) onHome();
 }
 
 // Layouts change the browser controls. The game still receives ordinary RetroPad buttons.
@@ -1807,6 +1830,7 @@ pad.addEventListener("pointermove", (e) => {
   else if (t.type === "stick") stickMove(t, e.clientX, e.clientY);
   else if (t.type === "dpad") moveDpad(t, e.clientX, e.clientY);
   else {
+    if (t.b === "HOME") return; // Hold the modifier until the finger actually lifts.
     // slide between buttons like a real pad (e.g. A -> B)
     const b = buttonAt(e.clientX, e.clientY);
     if (b !== t.b && (b === null || !["HOME", "PLUS", "MINUS"].includes(b))) {
@@ -1834,13 +1858,14 @@ function end(e) {
       press(b); setTimeout(() => release(b), 80);
     }
   } else if (t.type === "dpad") t.buttons.forEach(release);
-  else if (t.b) release(t.b);
+  else if (t.b) release(t.b, e.type !== "pointerup");
 }
 pad.addEventListener("pointerup", end);
 pad.addEventListener("pointercancel", end);
 pad.addEventListener("lostpointercapture", end);
 function releasePadTouches() {
   for (const id of [...touches.keys()]) end({ pointerId: id });
+  if (held.has("HOME")) { held.set("HOME", 1); release("HOME", true); }
   for (const el of gesturePulses.keys()) stopGesturePulse(el);
 }
 window.addEventListener("blur", releasePadTouches);
