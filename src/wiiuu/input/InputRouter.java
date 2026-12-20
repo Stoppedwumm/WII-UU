@@ -13,6 +13,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 
 import javax.swing.SwingUtilities;
 
@@ -135,12 +138,68 @@ public final class InputRouter implements PadSink {
     }
 
     private volatile PadSink sink;
+    private final HomeVolumeGesture home = new HomeVolumeGesture();
+    private final Map<Integer, Consumer<Boolean>> homePulses = new HashMap<>();
+    private volatile Supplier<Object> volumeContext = () -> null;
+    private volatile IntConsumer adjustVolume = amount -> {};
+
+    public void setVolumeGesture(Supplier<Object> context, IntConsumer adjust) {
+        volumeContext = context;
+        adjustVolume = adjust;
+    }
 
     public void setPadSink(PadSink sink) {
         this.sink = sink;
     }
 
     public void button(int player, PadButton b, boolean down) {
+        button(player, b, down, true, null);
+    }
+
+    /** Routes a paired pad, optionally mirroring button edges to the emulator's controller. */
+    public boolean button(int player, PadButton b, boolean down, boolean local, Consumer<Boolean> mirror) {
+        if (b != PadButton.HOME) {
+            if (local) routeButton(player, b, down);
+            if (mirror != null) mirror.accept(down);
+            return false;
+        }
+        if (down) {
+            Object context = volumeContext.get();
+            if (home.press(player, context) && context != null && local)
+                routeStick(player, 1, 0, 0);
+            return false;
+        }
+        if (!home.release(player, volumeContext.get())) return false;
+        if (mirror != null) pulseHome(player, mirror);
+        if (local) {
+            routeButton(player, b, true);
+            exec.schedule(() -> routeButton(player, b, false), 120, TimeUnit.MILLISECONDS);
+        }
+        return true;
+    }
+
+    private synchronized void pulseHome(int player, Consumer<Boolean> mirror) {
+        finishHomePulse(player);
+        homePulses.put(player, mirror);
+        mirror.accept(true);
+        exec.schedule(() -> {
+            synchronized (this) {
+                if (homePulses.get(player) == mirror) finishHomePulse(player);
+            }
+        }, 120, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void finishHomePulse(int player) {
+        Consumer<Boolean> mirror = homePulses.remove(player);
+        if (mirror != null) mirror.accept(false);
+    }
+
+    public void cancelHome(int player) {
+        home.cancel(player);
+        finishHomePulse(player);
+    }
+
+    private void routeButton(int player, PadButton b, boolean down) {
         PadSink s = sink;
         if (s != null && s.button(player, b, down)) return;
         long epoch = menuInputEpoch;
@@ -149,6 +208,27 @@ public final class InputRouter implements PadSink {
 
     /** Analog stick update; stick 0 = left, 1 = right. Values in [-1, 1], +y is down. */
     public void stick(int player, int stick, float x, float y) {
+        stick(player, stick, x, y, true, null);
+    }
+
+    @FunctionalInterface
+    public interface StickOutput {
+        void send(float x, float y);
+    }
+
+    public void stick(int player, int stick, float x, float y, boolean local, StickOutput mirror) {
+        if (stick == 1 && home.tracking(player)) {
+            Integer change = home.rotate(player, volumeContext.get(), x, y);
+            if (change != null) {
+                if (change != 0) adjustVolume.accept(change);
+                x = y = 0;
+            }
+        }
+        if (local) routeStick(player, stick, x, y);
+        if (mirror != null) mirror.send(x, y);
+    }
+
+    private void routeStick(int player, int stick, float x, float y) {
         PadSink s = sink;
         if (s != null && s.stick(player, stick, x, y)) return;
         long epoch = menuInputEpoch;
@@ -177,6 +257,7 @@ public final class InputRouter implements PadSink {
 
     /** Lets go of everything a player holds (phone disconnected, game ended, ...). */
     public void releaseAll(int player) {
+        cancelHome(player);
         exec.execute(() -> {
             Set<PadButton> s = held.get(player);
             if (s != null) for (PadButton b : java.util.List.copyOf(s)) handle(player, b, false);

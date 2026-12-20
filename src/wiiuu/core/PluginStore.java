@@ -94,6 +94,17 @@ public final class PluginStore {
         }
         return false;
     }
+
+    public static Object runningSession(Config config) {
+        for (Entry entry : CATALOG) {
+            String id = key(config, entry);
+            InProcess session = IN_PROCESS.get(id);
+            if (session != null && !session.done().isDone()) return session;
+            Process process = RUNNING.get(id);
+            if (process != null && process.isAlive()) return process;
+        }
+        return null;
+    }
     private static String key(Config config, Entry entry) { return config.userHome().toAbsolutePath() + "/" + entry.id(); }
     /** Only the reviewed xCloud dock app may register its isolated Chromium process. */
     public static synchronized void trackExternal(Config config, Entry entry, Process process) {

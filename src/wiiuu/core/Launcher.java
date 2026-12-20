@@ -111,6 +111,11 @@ public final class Launcher {
         return isRunning() ? current : null;
     }
 
+    /** Identity changes every time a game launches, even when it is the same title. */
+    public synchronized Object activeSession() {
+        return isRunning() ? process : null;
+    }
+
     /** True while the running game was started through RetroArch (RetroArch mode). */
     public boolean inRetroArch() {
         return inRetroArch && isRunning();

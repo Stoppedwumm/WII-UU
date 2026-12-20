@@ -871,7 +871,8 @@ public final class GamepadServer {
                         }
                         case "/api/input" -> {
                             if (!"POST".equals(method)) { json(ex, 405, error("POST only")); return; }
-                            input(c, body(ex));
+                            int homeTaps = input(c, body(ex));
+                            ex.getResponseHeaders().set("X-Wiiuu-Home-Taps", Integer.toString(homeTaps));
                             ex.sendResponseHeaders(204, -1);
                         }
                         case "/api/launch" -> {
@@ -1132,18 +1133,19 @@ public final class GamepadServer {
         return g != null && (wiiuu.core.OpenBased.handles(g) || wiiuu.core.Reactions.handles(g));
     }
 
-    private void input(Client c, String body) {
-        if (c.player <= 0) return;
+    private int input(Client c, String body) {
+        int player = c.player;
+        if (player <= 0) return 0;
+        int homeTaps = 0;
         // External native streaming also counts as game mode: local controllers go
         // straight to OpenXCloud; phone pads are forwarded through Linux uinput.
         boolean cloud = PluginStore.externalRunning(config);
         boolean gameInput = launcher.isRunning() || cloud;
         boolean embeddedGame = host.embeddedGameRunning();
-        // This receives post-PadRemap button/axis events, including phones and
-        // macOS physical controllers (which do not have Linux virtual pads).
-        if (cloud) cloudPadBridge.input(c.id, c.player, body);
-        // On macOS, OpenXCloud reads the actual controller through GameController.
-        if (c.controller && c.id.startsWith("pad:mac") && gameInput && !embeddedGame && !launcher.inChoccy() && !videoPlaying()) return;
+        // macOS games can read the physical controller directly. Still intercept HOME and
+        // the stick for the host volume, and update managed Xbox frames after filtering.
+        boolean local = !(c.controller && c.id.startsWith("pad:mac") && gameInput
+                && !embeddedGame && !launcher.inChoccy() && !videoPlaying());
         // Do not apply menu-confirm swapping to an active native game.
         boolean swap = c.controller && !gameInput && !embeddedGame && !"east".equalsIgnoreCase(config.get("input.padConfirm", "south").trim())
                 && !remapsAOrB(c.label);
@@ -1153,24 +1155,36 @@ public final class GamepadServer {
                 if (p.length == 3 && p[0].equals("b")) {
                     PadButton b = PadButton.parse(p[1]);
                     if (b != null) {
+                        if (b == PadButton.HOME && p[2].equals("cancel")) {
+                            router.cancelHome(player);
+                            continue;
+                        }
+                        if (!p[2].equals("0") && !p[2].equals("1")) continue;
                         PadButton menu = !swap ? b : b == PadButton.A ? PadButton.B : b == PadButton.B ? PadButton.A : b;
-                        router.button(c.player, menu, p[2].equals("1"));
-                        if (dsu != null) dsu.button(c.player, b, p[2].equals("1"));
-                        if (pads != null && gameInput) pads.button(c.player, b, p[2].equals("1"));
+                        if (router.button(player, menu, p[2].equals("1"), local, down -> {
+                            if (cloud) cloudPadBridge.input(c.id, player, "b " + b + (down ? " 1" : " 0"));
+                            if (local && dsu != null) dsu.button(player, b, down);
+                            if (local && pads != null && gameInput) pads.button(player, b, down);
+                        })) homeTaps++;
                     }
                 } else if (p.length == 4 && p[0].equals("s")) {
                     int stick = Integer.parseInt(p[1]);
+                    if (stick < 0 || stick > 1) continue;
                     float x = clamp(Float.parseFloat(p[2])), y = clamp(Float.parseFloat(p[3]));
-                    router.stick(c.player, stick, x, y);
-                    if (dsu != null) dsu.stick(c.player, stick, x, y);
-                    if (pads != null && gameInput) pads.stick(c.player, stick, x, y);
+                    router.stick(player, stick, x, y, local, (sx, sy) -> {
+                        if (cloud) cloudPadBridge.input(c.id, player, "s " + stick + " " + sx + " " + sy);
+                        if (local && dsu != null) dsu.stick(player, stick, sx, sy);
+                        if (local && pads != null && gameInput) pads.stick(player, stick, sx, sy);
+                    });
                 } else if (p.length == 5 && p[0].equals("t")) {
+                    if (!local) continue;
                     // touch on the GamePad screen: "t <mode> <x> <y> <1 down | 2 move | 0 up>", x/y in 0..1
                     float x = Float.parseFloat(p[2]), y = Float.parseFloat(p[3]);
                     int state = Integer.parseInt(p[4]);
                     if (screen != null) screen.touch(p[1], x, y, state);
                     if (dsu != null) dsu.touch(c.player, x, y, state != 0);
                 } else if (p.length == 7 && p[0].equals("m")) {
+                    if (!local) continue;
                     // motion, already in controller axes: accel (g) x y z, gyro (deg/s) pitch yaw roll
                     if (dsu != null) {
                         float[] v = new float[6];
@@ -1185,6 +1199,7 @@ public final class GamepadServer {
                 // malformed line from the client; skip it
             }
         }
+        return homeTaps;
     }
 
     private static float clamp(float v) {
