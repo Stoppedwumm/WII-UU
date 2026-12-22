@@ -132,6 +132,12 @@ only one configured user. The startup screen also has a **Shut Down** button, so
 the console can be powered off before anyone signs in. On a desktop, **Sign Out & Quit**
 closes WII-UU without powering off the PC.
 
+Choose **Power → Sleep** to put supported displays into standby while WII-UU and paired
+GamePads stay connected. Press a key or controller button, move a stick, or click the
+WII-UU window to wake. Display power control works through Windows, macOS, Linux X11, or
+a compatible Wayland compositor with `wlopm` installed. When display power control is
+unavailable, WII-UU blanks its window and pauses menu music until you wake it.
+
 The existing installation is the **Default user**; its `config.properties` and saves
 remain exactly where they were. Additional users store their personal settings and
 Choccy Milk saves under `<WIIUU_HOME>/profiles/<user-id>/`. RetroAchievements and
