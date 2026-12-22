@@ -37,6 +37,7 @@ import wiiuu.input.VirtualPads;
 import wiiuu.net.DsuServer;
 import wiiuu.net.GamepadServer;
 import wiiuu.screen.AudioStreamer;
+import wiiuu.screen.DisplaySleep;
 import wiiuu.screen.ScreenStreamer;
 import wiiuu.screen.SystemVolume;
 import wiiuu.ui.MenuView;
@@ -61,6 +62,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     /** reasons for no split screens already shown this session (each once) */
     private final java.util.Set<String> shownSplitProblem = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final InputRouter router;
+    private final DisplaySleep displaySleep = new DisplaySleep();
     private final VolumeOverlay volumeOverlay = new VolumeOverlay();
     /** A single reader of the physical controllers survives the pre-login to menu transition. */
     private StartupPads startupPads;
@@ -106,6 +108,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         this.config = config;
         this.copyParty = new wiiuu.core.CopyParty(config.home());
         Runtime.getRuntime().addShutdownHook(new Thread(copyParty::close, "copyparty-cleanup"));
+        Runtime.getRuntime().addShutdownHook(new Thread(displaySleep::close, "display-wake"));
         this.library = new Library(config);
         this.launcher = new Launcher(config);
         this.openBased = new wiiuu.core.OpenBased(config, library);
@@ -599,6 +602,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         frame.setLocationRelativeTo(null);
         applyFullscreen(config.getBool("ui.fullscreen", false));
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
+            if (frame.isActive() && view.standbyKey(e)) return true;
             if (e.getID() == KeyEvent.KEY_PRESSED && e.getKeyCode() == KeyEvent.VK_F11 && frame.isActive()) {
                 applyFullscreen(!frame.isUndecorated());
                 return true;
@@ -627,6 +631,12 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     }
 
     // ---- MenuView.Actions ---------------------------------------------------------------
+
+    @Override
+    public void standbyChanged(Runnable wake) {
+        router.setStandby(wake);
+        displaySleep.setSleeping(wake != null);
+    }
 
     @Override
     public void launch(Game game) {

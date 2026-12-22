@@ -138,6 +138,7 @@ public final class InputRouter implements PadSink {
     }
 
     private volatile PadSink sink;
+    private final StandbyInput standby = new StandbyInput();
     private final HomeVolumeGesture home = new HomeVolumeGesture();
     private final Map<Integer, Consumer<Boolean>> homePulses = new HashMap<>();
     private volatile Supplier<Object> volumeContext = () -> null;
@@ -146,6 +147,13 @@ public final class InputRouter implements PadSink {
     public void setVolumeGesture(Supplier<Object> context, IntConsumer adjust) {
         volumeContext = context;
         adjustVolume = adjust;
+    }
+
+    /** A null wake callback resumes normal menu input. */
+    public void setStandby(Runnable wake) {
+        if (wake != null) setMenuSuspended(true);
+        standby.set(wake == null ? null : () -> SwingUtilities.invokeLater(wake));
+        if (wake == null) setMenuSuspended(false);
     }
 
     public void setPadSink(PadSink sink) {
@@ -158,6 +166,13 @@ public final class InputRouter implements PadSink {
 
     /** Routes a paired pad, optionally mirroring button edges to the emulator's controller. */
     public boolean button(int player, PadButton b, boolean down, boolean local, Consumer<Boolean> mirror) {
+        if (standby.button(player, b, down)) {
+            if (b == PadButton.HOME && !down) {
+                home.cancel(player);
+                finishHomePulse(player);
+            }
+            return false;
+        }
         if (b != PadButton.HOME) {
             if (local) routeButton(player, b, down);
             if (mirror != null) mirror.accept(down);
@@ -195,6 +210,7 @@ public final class InputRouter implements PadSink {
     }
 
     public void cancelHome(int player) {
+        standby.button(player, PadButton.HOME, false);
         home.cancel(player);
         finishHomePulse(player);
     }
@@ -217,6 +233,10 @@ public final class InputRouter implements PadSink {
     }
 
     public void stick(int player, int stick, float x, float y, boolean local, StickOutput mirror) {
+        if (standby.stick(player, stick, Math.hypot(x, y))) {
+            if (mirror != null) mirror.send(0, 0);
+            return;
+        }
         if (stick == 1 && home.tracking(player)) {
             Integer change = home.rotate(player, volumeContext.get(), x, y);
             if (change != null) {
@@ -257,6 +277,7 @@ public final class InputRouter implements PadSink {
 
     /** Lets go of everything a player holds (phone disconnected, game ended, ...). */
     public void releaseAll(int player) {
+        standby.release(player);
         cancelHome(player);
         exec.execute(() -> {
             Set<PadButton> s = held.get(player);

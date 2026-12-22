@@ -86,6 +86,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
         void closeGame();
         default void embeddedInputChanged(boolean active) {}
+        default void standbyChanged(Runnable wake) {}
         /** Active WII-UU-managed GamePads in their assigned player slots. */
         default List<Map<String, Object>> xboxControllerFrames() { return List.of(); }
 
@@ -469,6 +470,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     private boolean confirmQuit;            // the Power menu is open
+    private boolean sleeping;
+    private int wakeKey = KeyEvent.VK_UNDEFINED;
     private int powerSel;
     /** started by wiiuu-console as the whole session (SteamOS-style console mode) */
     static final boolean CONSOLE = "1".equals(System.getenv("WIIUU_CONSOLE"));
@@ -479,9 +482,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         return CONSOLE
                 ? List.of(new PowerItem("Desktop Mode", "desktop"), new PowerItem("Restart", "restart"),
                         new PowerItem("Shut Down", "shutdown"),
-                        new PowerItem("Sign Out & Shut Down", "signout"), new PowerItem("Cancel", null))
+                        new PowerItem("Sign Out & Shut Down", "signout"), new PowerItem("Sleep", "sleep"), new PowerItem("Cancel", null))
                 : List.of(new PowerItem("Quit WII-UU", "quit"),
-                        new PowerItem("Sign Out & Quit", "signout"), new PowerItem("Cancel", null));
+                        new PowerItem("Sign Out & Quit", "signout"), new PowerItem("Sleep", "sleep"), new PowerItem("Cancel", null));
     }
 
     /** Finish the active local user session and show the chooser on the next boot. */
@@ -502,9 +505,48 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             back();
             return;
         }
+        if (item.action().equals("sleep")) {
+            confirmQuit = false;
+            sleeping = true;
+            actions.standbyChanged(this::wakeStandby);
+            MenuAudio.get().stopEffects();
+            updateMusic();
+            repaint();
+            return;
+        }
         Sfx.select();
         if (item.action().equals("quit")) actions.quit();
         else actions.power(item.action());
+    }
+
+    private boolean wakeStandby() {
+        if (!sleeping) return false;
+        sleeping = false;
+        lastInput = System.currentTimeMillis();
+        actions.standbyChanged(null);
+        updateMusic();
+        requestFocusInWindow();
+        repaint();
+        return true;
+    }
+
+    public boolean standbyKey(KeyEvent event) {
+        int type = event.getID();
+        if (wakeKey != KeyEvent.VK_UNDEFINED) {
+            if (type == KeyEvent.KEY_TYPED) return true;
+            if (event.getKeyCode() == wakeKey) {
+                if (type == KeyEvent.KEY_RELEASED) wakeKey = KeyEvent.VK_UNDEFINED;
+                return true;
+            }
+        }
+        if (sleeping) {
+            if (type == KeyEvent.KEY_PRESSED) {
+                wakeKey = event.getKeyCode();
+                wakeStandby();
+            }
+            return true;
+        }
+        return false;
     }
     private String toast;
     private long toastUntil;
@@ -612,6 +654,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     public void setPlaying(Game g) {
+        if (g != null) wakeStandby();
         if (g == null) {
             choccyScreen.clear();                         // Choccy Milk's last picture goes with its game
         }
@@ -1558,7 +1601,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     private void updateMusic() {
         // not while the first boot's intro (with its own beat) is pending or playing
-        MenuAudio.get().musicOn(musicEnabled && revealed && playing == null && intro == null && !introPending && !idleOwnMusic && boss == null
+        MenuAudio.get().musicOn(!sleeping && musicEnabled && revealed && playing == null && intro == null && !introPending && !idleOwnMusic && boss == null
                 && cinema == null && embeddedApp == null && youtubeTv == null
                 && (xcloudPanel == null || !xcloudPanel.streamActive()));
     }
@@ -2250,7 +2293,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                     case KeyEvent.VK_DOWN, KeyEvent.VK_S -> navigate(0, 1);
                     case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
                         if (refreshAvailable() && refreshSelected()) beginRefresh("key:" + e.getKeyCode());
-                        else activate();
+                        else {
+                            activate();
+                            if (sleeping) wakeKey = e.getKeyCode();
+                        }
                     }
                     case KeyEvent.VK_ESCAPE, KeyEvent.VK_BACK_SPACE -> back();
                     case KeyEvent.VK_PAGE_UP, KeyEvent.VK_Q -> page(-1);
@@ -2272,6 +2318,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                if (wakeStandby()) return;
                 if (youtubeTv != null) {
                     if (e.getButton() == MouseEvent.BUTTON3) youtubeTv.close();
                     return;
@@ -2397,7 +2444,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseMoved(MouseEvent e) {
-                if (nativePortPicker != null) return;
+                if (sleeping || nativePortPicker != null) return;
                 hoverAchievementGame(e.getX(), e.getY());
                 int index = achievementActionIndex();
                 boolean achievementLink = index >= 0 && achievementActionRect(geom(), index).contains(e.getPoint());
@@ -2414,6 +2461,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
             @Override
             public void mouseWheelMoved(MouseWheelEvent e) {
+                if (wakeStandby()) return;
                 if (youtubeTv != null) return;
                 if (nativePortPicker != null) { moveNativePort(e.getWheelRotation()); return; }
                 hoveredAchievementGame = null;
@@ -2441,7 +2489,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             }
         };
         addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override public void focusLost(java.awt.event.FocusEvent e) { refreshHold.cancel(); }
+            @Override public void focusLost(java.awt.event.FocusEvent e) {
+                refreshHold.cancel();
+                wakeKey = KeyEvent.VK_UNDEFINED;
+            }
         });
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
@@ -2451,6 +2502,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     // ---- animation ----------------------------------------------------------------------
 
     private void tick() {
+        if (sleeping) return;
         if (refreshHold.active()) {
             if (!refreshAvailable()) refreshHold.cancel();
             else if (refreshHold.tick(holdTime())) toggleCopyParty();
@@ -2915,6 +2967,11 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     @Override
     protected void paintComponent(Graphics g0) {
+        if (sleeping) {
+            g0.setColor(Color.BLACK);
+            g0.fillRect(0, 0, getWidth(), getHeight());
+            return;
+        }
         if (embeddedApp != null) return;
         long paintStart = FPS_DEBUG ? System.nanoTime() : 0;
         try {
@@ -3892,7 +3949,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         g.fill(card);
         g.setColor(TEXT);
         g.setFont(font(Font.BOLD, L.h * 0.045f));
-        drawCentered(g, CONSOLE ? "Power" : "Quit WII-UU?", (float) c.getCenterX(), (float) c.getY() + L.h * 0.095f);
+        drawCentered(g, "Power", (float) c.getCenterX(), (float) c.getY() + L.h * 0.095f);
         List<PowerItem> items = powerItems();
         List<Rectangle2D> rs = powerRects();
         for (int i = 0; i < items.size(); i++) {
