@@ -14,6 +14,7 @@ interface EmbeddedAppSession {
     void closeAndWait();
     void button(int player, PadButton button, boolean down);
     void stick(int player, int stick, float x, float y);
+    Integer changeVolume(int delta);
 
     static EmbeddedAppSession open(PluginStore.Entry entry, Config config, JFrame owner, Runnable exit) {
         if (!entry.embeddedPlugin() || !PluginStore.catalog().contains(entry))
@@ -27,6 +28,7 @@ interface EmbeddedAppSession {
                     public void closeAndWait() { app.shutdownEmbeddedAndWait(); }
                     public void button(int player, PadButton button, boolean down) { app.button(player, button, down); }
                     public void stick(int player, int stick, float x, float y) { app.stick(player, stick, x, y); }
+                    public Integer changeVolume(int delta) { return app.changeVolume(delta); }
                 };
             }
             default -> throw new IllegalArgumentException("No embedded adapter for " + entry.id());

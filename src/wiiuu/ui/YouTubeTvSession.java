@@ -19,6 +19,13 @@ final class YouTubeTvSession {
 
     private final ArrayBlockingQueue<Key> keys = new ArrayBlockingQueue<>(16);
     private volatile boolean closing;
+    private int volume = 100;
+    private final java.util.concurrent.atomic.AtomicReference<Integer> pendingVolume = new java.util.concurrent.atomic.AtomicReference<>();
+
+    void changeVolume(int delta) {
+        volume = Math.max(0, Math.min(100, volume + delta));
+        pendingVolume.set(volume);
+    }
 
     void start(Config config, PluginStore.Entry entry, Point position, BiConsumer<YouTubeTvSession, String> finished) {
         Thread worker = new Thread(() -> {
@@ -29,9 +36,11 @@ final class YouTubeTvSession {
                 try (OutputStream remote = browser.getOutputStream()) {
                     while (!closing && browser.isAlive()) {
                         Key key = keys.poll(100, TimeUnit.MILLISECONDS);
-                        if (key == null || closing) continue;
-                        remote.write((key.name() + "\n").getBytes(StandardCharsets.US_ASCII));
-                        remote.flush();
+                        if (closing) break;
+                        if (key != null) remote.write((key.name() + "\n").getBytes(StandardCharsets.US_ASCII));
+                        Integer current = pendingVolume.getAndSet(null);
+                        if (current != null) remote.write(("Volume " + current + "\n").getBytes(StandardCharsets.US_ASCII));
+                        if (key != null || current != null) remote.flush();
                     }
                 }
                 if (!closing && browser.waitFor() != 0) problem = browserError(config);

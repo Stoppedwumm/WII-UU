@@ -148,6 +148,10 @@ public final class Launcher {
     private volatile java.util.function.Consumer<String> choccyStartup = text -> {};
     public void setChoccyStartup(java.util.function.Consumer<String> listener) { choccyStartup = listener; }
     public String choccyStartup() { Choccy.Session s = choccy; return s == null ? "Starting Choccy Milk…" : s.startup(); }
+    public Integer changeChoccyVolume(int delta) {
+        Choccy.Session session = choccy;
+        return session == null ? null : session.changeVolume(delta);
+    }
 
     private volatile Choccy.Screen choccyScreen = (px, w, h, a) -> { };
     private volatile Choccy.Session choccy;

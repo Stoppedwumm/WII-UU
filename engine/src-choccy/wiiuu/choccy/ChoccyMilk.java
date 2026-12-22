@@ -685,6 +685,7 @@ public final class ChoccyMilk {
      * everything plays at the wrong pitch (and speed).
      */
     private static final int OUT_RATE = 48000;
+    private volatile int volume = 100;
 
     private void openAudio() {
         try {
@@ -763,9 +764,11 @@ public final class ChoccyMilk {
         int bytes = frames * 4;
         if (audioBytes.length < bytes + 5) audioBytes = new byte[bytes + 5];
         int at = pipeSound ? 5 : 0;
+        int level = volume;
         for (int i = 0, j = at; i < frames * 2; i++, j += 2) {
-            audioBytes[j] = (byte) pcm[i];
-            audioBytes[j + 1] = (byte) (pcm[i] >> 8);
+            int sample = pcm[i] * level / 100;
+            audioBytes[j] = (byte) sample;
+            audioBytes[j + 1] = (byte) (sample >> 8);
         }
         if (!pipeSound) {
             line.write(audioBytes, 0, bytes);
@@ -835,6 +838,10 @@ public final class ChoccyMilk {
                 String[] p = line.trim().split(" ");
                 try {
                     if (p[0].equals("q")) break;
+                    if (p[0].equals("volume") && p.length == 2) {
+                        volume = Math.max(0, Math.min(100, Integer.parseInt(p[1])));
+                        continue;
+                    }
                     if (p[0].equals("p") && p.length == 4) {
                         pointer = new Pointer(Short.parseShort(p[1]), Short.parseShort(p[2]), p[3].equals("1"));
                         continue;

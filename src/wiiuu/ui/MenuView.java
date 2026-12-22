@@ -1215,6 +1215,22 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         return app != null ? app : boss;
     }
 
+    public boolean changePlaybackVolume(int delta, java.util.function.BiConsumer<java.awt.Window, Integer> overlay) {
+        if (youtubeTv != null) {
+            youtubeTv.changeVolume(delta);
+            return true;
+        }
+        if (xcloudPanel != null && xcloudPanel.changeVolume(delta, overlay)) return true;
+        if (embeddedApp != null) {
+            Integer level = embeddedApp.changeVolume(delta);
+            if (level != null) {
+                overlay.accept(SwingUtilities.getWindowAncestor(this), level);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean youtubeTvShowing() {
         return youtubeTv != null;
     }

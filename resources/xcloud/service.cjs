@@ -23,6 +23,7 @@ let authenticating = false;
 let port = 0;
 let managedPads = [];
 let managedAt = 0;
+let playbackVolume = null;
 const FRAME_BUTTONS = ['A','B','X','Y','LeftShoulder','RightShoulder','LeftTrigger',
   'RightTrigger','View','Menu','LeftThumb','RightThumb','DPadUp','DPadDown','DPadLeft',
   'DPadRight','Nexus'];
@@ -303,7 +304,7 @@ async function currentStreamState() {
 }
 async function api(action, payload={}) {
   switch (action) {
-    case 'controllers': return {pads:currentManagedPads()};
+    case 'controllers': return {pads:currentManagedPads(),volume:playbackVolume};
     case 'auth': return deviceAuth();
     case 'signedIn': {
       const signedIn = !!store.getUserToken();
@@ -452,6 +453,12 @@ reader.on('line',async line=>{
   try {command=JSON.parse(line);} catch {return;}
   if (command?.event === 'managedPads') {
     receiveManagedPads(command.pads);
+    const volume = command.volume;
+    if (volume === null) playbackVolume = null;
+    else if (Number.isInteger(volume?.level) && volume.level >= 0 && volume.level <= 100
+        && Number.isSafeInteger(volume.revision) && volume.revision > 0) {
+      playbackVolume = {level:volume.level,revision:volume.revision};
+    }
     return;
   }
   if (!Number.isSafeInteger(command.id)) return;

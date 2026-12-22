@@ -41,6 +41,28 @@ function fail(error) {
     app.exit(1);
 }
 
+// Runs in an isolated renderer world. The site receives no native capability.
+function showPlaybackVolume(level) {
+    let hud = globalThis.wiiuuVolumeHud;
+    if (!hud) {
+        const element = document.createElement('div');
+        element.setAttribute('role', 'status');
+        element.style.cssText = 'position:fixed;top:24px;right:24px;z-index:2147483647;pointer-events:none;'
+            + 'padding:14px 20px;border-radius:12px;background:#181c24;color:white;font:600 19px system-ui;';
+        hud = globalThis.wiiuuVolumeHud = { element, timer: null, level };
+        document.addEventListener('play', event => {
+            if (event.target instanceof HTMLMediaElement) event.target.volume = hud.level / 100;
+        }, true);
+    }
+    hud.level = level;
+    for (const media of document.querySelectorAll('audio,video')) media.volume = level / 100;
+    hud.element.textContent = 'Volume ' + level + '%';
+    const fullscreen = document.fullscreenElement;
+    (fullscreen && !(fullscreen instanceof HTMLMediaElement) ? fullscreen : document.body).append(hud.element);
+    clearTimeout(hud.timer);
+    hud.timer = setTimeout(() => hud.element.remove(), 1500);
+}
+
 app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     const { bounds } = screen.getDisplayNearestPoint(position);
@@ -75,12 +97,25 @@ app.whenReady().then(async () => {
     // The main process receives a fixed set of remote commands from WII-UU over stdin.
     // No preload or renderer IPC is exposed to the website.
     let loaded = false;
+    let volume = null;
+    const applyVolume = () => {
+        if (volume === null || win.isDestroyed()) return;
+        contents.executeJavaScriptInIsolatedWorld(1101, [{ code: `(${showPlaybackVolume})(${volume})` }])
+            .catch(error => console.error('YouTube TV volume:', error.message));
+    };
     const remote = readline.createInterface({ input: process.stdin, terminal: false });
     remote.on('line', keyCode => {
+        const setting = /^Volume (100|[0-9]{1,2})$/.exec(keyCode);
+        if (setting) {
+            volume = Number(setting[1]);
+            if (loaded) applyVolume();
+            return;
+        }
         if (!loaded || win.isDestroyed() || !remoteKeys.has(keyCode)) return;
         contents.sendInputEvent({ type: 'keyDown', keyCode });
         contents.sendInputEvent({ type: 'keyUp', keyCode });
     });
+    contents.on('did-finish-load', applyVolume);
     remote.on('close', () => app.quit());
 
     const timeout = setTimeout(() => fail(new Error('The TV page took too long to load')), 30_000);

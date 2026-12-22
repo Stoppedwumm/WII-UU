@@ -120,7 +120,22 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         this.router = new InputRouter(new KeyMap(config),
                 () -> launcher.isRunning() || wiiuu.core.PluginStore.externalRunning(config));
         SystemVolume volume = new SystemVolume(level -> SwingUtilities.invokeLater(() -> volumeOverlay.show(frame, level)));
-        router.setVolumeGesture(this::volumeContext, volume::turn);
+        router.setVolumeGesture(this::volumeContext, points -> {
+            Object session = volumeContext();
+            SwingUtilities.invokeLater(() -> {
+                if (session == null || session != volumeContext()) return;
+                if (launcher.activeSession() == session) {
+                    Integer level = launcher.changeChoccyVolume(points);
+                    if (level != null) {
+                        volumeOverlay.showIn(frame, level);
+                        return;
+                    }
+                } else if (view != null && view.changePlaybackVolume(points, volumeOverlay::showIn)) {
+                    return;
+                }
+                volume.turn(points);
+            });
+        });
         // type each emulator's own default keys (Dolphin, PPSSPP, mGBA, melonDS, ...), so nothing needs mapping
         router.setKeyProfile(() -> {
             Game g = launcher.current();

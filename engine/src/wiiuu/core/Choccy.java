@@ -340,6 +340,7 @@ public final class Choccy {
     public static final class Session {
         private final Process process;
         private final OutputStream in;
+        private int volume = 100;
         private volatile String core = "";
         private volatile String ending;            // its last word: "" when all went well
         private volatile boolean receivedFrame, readingFinished;
@@ -549,6 +550,12 @@ public final class Choccy {
 
         public void stick(int port, int stick, float x, float y) {
             send(String.format(Locale.ROOT, "s %d %d %.3f %.3f", port, stick, x, y));
+        }
+
+        public synchronized int changeVolume(int delta) {
+            volume = Math.max(0, Math.min(100, volume + delta));
+            send("volume " + volume);
+            return volume;
         }
 
         /** Asks it to save and stop. */

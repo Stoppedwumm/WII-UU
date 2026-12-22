@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 /** Keeps one native library classloader per JVM. Reloading JNI under another
@@ -19,8 +20,12 @@ public final class NativeRtcSession implements AutoCloseable {
     private static CompletableFuture<Void> active;
     private final Runnable stop;
     private final CompletableFuture<Void> finished;
-    private NativeRtcSession(Runnable stop,CompletableFuture<Void> finished){
+    private final AtomicInteger volume;
+    private final CompletableFuture<java.awt.Window> window;
+    private NativeRtcSession(Runnable stop,CompletableFuture<Void> finished, AtomicInteger volume,
+            CompletableFuture<java.awt.Window> window){
         this.stop=stop;this.finished=finished;
+        this.volume=volume;this.window=window;
     }
     public static synchronized NativeRtcSession open(Path root,int port,String secret,String title,boolean audio,
             Supplier<List<Map<String,Object>>> frames,Supplier<javax.swing.JComponent> loadingFactory)throws IOException {
@@ -47,14 +52,35 @@ public final class NativeRtcSession implements AutoCloseable {
         try{
             Class<?> type=Class.forName("wiiuu.xcloud.NativeRtcPlayer",true,loader);
             CompletableFuture<Void> done=new CompletableFuture<>();
-            Runnable stop=(Runnable)type.getMethod("open",int.class,String.class,String.class,boolean.class,Supplier.class,CompletableFuture.class,Supplier.class)
-                    .invoke(null,port,secret,title,audio,frames,done,loadingFactory);
+            Runnable stop;
+            AtomicInteger volume = new AtomicInteger(100);
+            CompletableFuture<java.awt.Window> window = new CompletableFuture<>();
+            try {
+                stop = (Runnable) type.getMethod("openWithVolume", int.class, String.class, String.class, boolean.class,
+                        Supplier.class, CompletableFuture.class, Supplier.class,
+                        java.util.function.IntSupplier.class, java.util.function.Consumer.class)
+                        .invoke(null, port, secret, title, audio, frames, done, loadingFactory,
+                                (java.util.function.IntSupplier) volume::get,
+                                (java.util.function.Consumer<java.awt.Window>) window::complete);
+            } catch (NoSuchMethodException oldRuntime) {
+                stop = (Runnable) type.getMethod("open", int.class, String.class, String.class, boolean.class,
+                        Supplier.class, CompletableFuture.class, Supplier.class)
+                        .invoke(null, port, secret, title, audio, frames, done, loadingFactory);
+                volume = null;
+            }
             active=done;
-            return new NativeRtcSession(stop,done);
+            return new NativeRtcSession(stop,done,volume,window);
         }catch(ReflectiveOperationException|LinkageError e){
             throw new IOException("Cannot load Java RTC runtime; rebuild it and restart WII-UU",e);
         }
     }
     public CompletableFuture<Void> finished(){return finished;}
+    boolean changeVolume(int delta, java.util.function.BiConsumer<java.awt.Window, Integer> overlay) {
+        if (volume == null) return false;
+        int level = volume.updateAndGet(previous -> Math.max(0, Math.min(100, previous + delta)));
+        java.awt.Window player = window.getNow(null);
+        if (player != null) overlay.accept(player, level);
+        return true;
+    }
     public void close(){stop.run();}
 }

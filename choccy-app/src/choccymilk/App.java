@@ -497,6 +497,11 @@ public final class App extends JPanel implements PadSink {
         }
     }
 
+    public Integer changeVolume(int delta) {
+        Choccy.Session active = session;
+        return active == null ? null : active.changeVolume(delta);
+    }
+
     /** Controllers: in a game they play it (HOME goes back); in the list they choose. */
     @Override
     public void button(int player, PadButton b, boolean down) {
