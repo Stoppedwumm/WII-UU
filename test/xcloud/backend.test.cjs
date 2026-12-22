@@ -86,7 +86,7 @@ test('local Xbox device-code bridge hides tokens and binds streaming API to a pr
   const managedPad={GamepadIndex:2};
   for(const key of managedButtons.concat(managedAxes))managedPad[key]=0;
   managedPad.A=1;managedPad.RightThumbYAxis=-0.3;
-  child.stdin.write(JSON.stringify({event:'managedPads',pads:[managedPad]})+'\n');
+  child.stdin.write(JSON.stringify({event:'managedPads',pads:[managedPad],volume:{level:64,revision:1}})+'\n');
   let observed;
   for(let attempt=0;attempt<30;attempt++){
     observed=await managedRoute();
@@ -97,12 +97,14 @@ test('local Xbox device-code bridge hides tokens and binds streaming API to a pr
   assert.equal(observed.pads[0].GamepadIndex,2);
   assert.equal(observed.pads[0].A,1);
   assert.equal(observed.pads[0].RightThumbYAxis,-0.3);
-  child.stdin.write(JSON.stringify({event:'managedPads',pads:[]})+'\n');
+  assert.deepEqual(observed.volume,{level:64,revision:1});
+  child.stdin.write(JSON.stringify({event:'managedPads',pads:[],volume:{level:150,revision:2}})+'\n');
   for(let attempt=0;attempt<30;attempt++){
     if((await managedRoute()).pads.length===0)break;
     await new Promise(r=>setTimeout(r,20));
   }
   assert.deepEqual((await managedRoute()).pads,[],'Leaving managed mode clears slots');
+  assert.deepEqual((await managedRoute()).volume,{level:64,revision:1},'Out-of-range volume is ignored');
 
   const spoofedStatus=await new Promise((resolve,reject)=>{
     const request=http.request(url+'/',{headers:{Host:'not-local.example'}},res=>{
@@ -187,6 +189,25 @@ test('player filters null and malformed remote ICE records before invoking xclou
   assert.ok(service.includes('iceCandidates:payload.candidates'));
 });
 
+test('Xbox player changes media volume and mounts its overlay inside fullscreen',()=>{
+  const vm=require('node:vm');
+  const source=fs.readFileSync(path.join(__dirname,'../../resources/xcloud/player-entry.js'),'utf8');
+  const audio={volume:1};
+  const element={style:{},setAttribute(){},remove(){ element.removed=true; }};
+  let attached,timer;
+  const document={createElement:()=>element,fullscreenElement:{append(node){attached=node;}}};
+  const show=vm.runInNewContext(source.slice(source.indexOf('let playbackVolume'),
+    source.indexOf('async function enableAudio'))+'\nshowPlaybackVolume',{
+    document,player:{getAudioElement:()=>audio},setTimeout(callback){timer=callback;},clearTimeout(){}
+  });
+  show(62);
+  assert.equal(audio.volume,.62);
+  assert.equal(attached,element);
+  assert.equal(element.textContent,'Volume 62%');
+  timer();
+  assert.equal(element.removed,true);
+});
+
 test('xCloud gamepad bridge maps buttons, flushes frames, and supports hotplug',async()=>{
   const vm=require('node:vm');
   const source=fs.readFileSync(path.join(__dirname,'../../resources/xcloud/player-entry.js'),'utf8');
@@ -209,6 +230,7 @@ test('xCloud gamepad bridge maps buttons, flushes frames, and supports hotplug',
   }
   const ctx={
     Gamepad:FakeGamepad,
+    performance:{now:()=>0},
     navigator:{getGamepads:()=>pads},
     stop:false,
     console:{info:()=>{},warn:()=>{}},
@@ -216,8 +238,19 @@ test('xCloud gamepad bridge maps buttons, flushes frames, and supports hotplug',
     clearInterval:id=>{if(id===1)tick=null;},
     request:async()=>({pads:injectedManagedPads})
   };
-  const {gamepadFrame,controllerBridge}=vm.runInNewContext(
-    source.slice(from,to)+'\n({gamepadFrame,controllerBridge})',ctx);
+  const {gamepadFrame,controllerBridge,BrowserHomeVolume}=vm.runInNewContext(
+    source.slice(from,to)+'\n({gamepadFrame,controllerBridge,BrowserHomeVolume})',ctx);
+  const knob = new BrowserHomeVolume();
+  let delta = 0;
+  const turn = amount => { delta += amount; };
+  const right = (home, x, y, now) => knob.filter({Nexus:home,RightThumbXAxis:x,RightThumbYAxis:y},turn,now);
+  assert.equal(right(1,1,0,0).Nexus,0);
+  assert.equal(right(1,0,1,50).RightThumbYAxis,0);
+  assert.ok(delta > 0);
+  assert.equal(right(0,0,1,100).Nexus,0,'volume turn consumes HOME');
+  right(1,0,0,150);
+  assert.equal(right(0,0,0,200).Nexus,1,'plain HOME starts a guide pulse on release');
+  assert.equal(right(0,0,0,321).Nexus,0);
   const standard={
     index:0,mapping:'standard',
     buttons:Array.from({length:16},()=>({value:0})),

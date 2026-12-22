@@ -76,6 +76,18 @@ final class XboxCloudNativeScreen implements AutoCloseable {
     }
     private volatile Process browser;
     private NativeRtcSession nativeSession;
+    private record PlaybackVolume(int level, int revision) {}
+    private volatile PlaybackVolume browserVolume;
+
+    boolean changeVolume(int delta, java.util.function.BiConsumer<java.awt.Window, Integer> overlay) {
+        if (nativeSession != null) return nativeSession.changeVolume(delta, overlay);
+        Process running = browser;
+        if (running == null || !running.isAlive()) return false;
+        PlaybackVolume previous = browserVolume;
+        int level = Math.max(0, Math.min(100, (previous == null ? 100 : previous.level()) + delta));
+        browserVolume = new PlaybackVolume(level, previous == null ? 1 : previous.revision() + 1);
+        return true;
+    }
     private boolean logoutAfterStream;
     private boolean playing() { return nativeSession!=null || (browser!=null&&browser.isAlive()); }
     private boolean streamActive;
@@ -781,7 +793,7 @@ final class XboxCloudNativeScreen implements AutoCloseable {
                 Backend target = backend;
                 Process running = browser;
                 if (closed || target == null || running == null || !running.isAlive()) return;
-                target.sendControllers(controllerFrames.get());
+                target.sendControllers(controllerFrames.get(), browserVolume);
             } catch (RuntimeException | IOException error) {
                 // Player shutdown and controller disconnects must not stop streaming.
             }
@@ -906,9 +918,11 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         }
 
         /** One-way private IPC update; controller frames contain no user identity. */
-        synchronized void sendControllers(List<Map<String, Object>> frames) throws IOException {
+        synchronized void sendControllers(List<Map<String, Object>> frames, PlaybackVolume volume) throws IOException {
+            String setting = volume == null ? "null" :
+                    "{\"level\":" + volume.level() + ",\"revision\":" + volume.revision() + "}";
             writer.write("{\"event\":\"managedPads\",\"pads\":" +
-                    wiiuu.net.XboxCloudPadBridge.json(frames) + "}\n");
+                    wiiuu.net.XboxCloudPadBridge.json(frames) + ",\"volume\":" + setting + "}\n");
             writer.flush();
         }
 

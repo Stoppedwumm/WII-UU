@@ -256,8 +256,10 @@ returns to WII-UU. With a keyboard, use the arrows, **Enter**, **Esc** to go bac
 and **F10** to exit. YouTube’s TV session is saved separately for each WII-UU profile.
 
 In a game or plugin, hold **HOME** and rotate the right stick around its outer edge
-like a knob. Clockwise raises the host's volume and counterclockwise lowers it. The
-TV shows the volume while you adjust it. A plain **HOME** press takes effect on release.
+like a knob. Clockwise raises the volume and counterclockwise lowers it. YouTube TV,
+Xbox Cloud Gaming and Choccy Milk apply the change to their own playback and display
+the volume inside the player. Other games and plugins use the system volume. A plain
+**HOME** press takes effect on release.
 
 ## OpenBased videos
 

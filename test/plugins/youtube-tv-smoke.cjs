@@ -29,7 +29,7 @@ app.whenReady().then(() => {
     session.defaultSession.protocol.handle('https', request => {
         assert.equal(request.url, 'https://www.youtube.com/tv');
         assert.match(request.headers.get('user-agent'), userAgent);
-        return new Response(`<script>
+        return new Response(`<video></video><script>
             window.keys = [];
             for (const type of ['keydown', 'keyup']) {
                 addEventListener(type, event => keys.push([type, event.key, event.isTrusted]));
@@ -45,10 +45,10 @@ app.once('browser-window-created', (_event, win) => {
             try {
                 assert.equal(await contents.executeJavaScript('typeof process'), 'undefined');
                 assert.match(await contents.executeJavaScript('navigator.userAgent'), userAgent);
-                remote.write('Left\nRight\nUp\nDown\nEnter\nEscape\nF10\n');
+                remote.write('Left\nRight\nUp\nDown\nEnter\nEscape\nF10\nVolume 42\n');
                 const events = await contents.executeJavaScript(`new Promise(resolve => {
                     const timer = setInterval(() => {
-                        if (keys.length >= 12) {
+                        if (keys.length >= 12 && document.querySelector('video').volume === 0.42) {
                             clearInterval(timer);
                             resolve(keys);
                         }
@@ -56,8 +56,14 @@ app.once('browser-window-created', (_event, win) => {
                 })`);
                 assert.deepEqual(events, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', 'Escape']
                     .flatMap(key => [['keydown', key, true], ['keyup', key, true]]));
+                assert.equal(await contents.executeJavaScript('document.querySelector("[role=status]").textContent'), 'Volume 42%');
+                assert.equal(await contents.executeJavaScript(`(() => {
+                    const next = document.body.appendChild(document.createElement('video'));
+                    next.dispatchEvent(new Event('play'));
+                    return next.volume;
+                })()`), 0.42);
                 assert.equal(await contents.executeJavaScript('window.open("https://example.com") === null'), true);
-                console.log(`YouTube TV ${profile} profile, renderer isolation, navigation keys and window policy passed`);
+                console.log(`YouTube TV ${profile} profile, navigation, renderer isolation and playback volume passed`);
                 remote.end();
             } catch (error) {
                 fail(error);

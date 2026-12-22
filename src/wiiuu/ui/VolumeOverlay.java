@@ -21,12 +21,14 @@ public final class VolumeOverlay {
     private JWindow window;
     private GraphicsConfiguration display;
     private Card card;
+    private Card inWindow;
     private long shownAt;
     private Integer volume;
     private final Timer timer = new Timer(25, event -> tick());
 
     public void show(Window tv, Integer percent) {
         if (tv == null || !tv.isDisplayable()) return;
+        removeInWindow();
         GraphicsConfiguration target = tv.getGraphicsConfiguration();
         if (window == null || target != display) {
             if (window != null) window.dispose();
@@ -52,11 +54,45 @@ public final class VolumeOverlay {
         timer.restart();
     }
 
+    /** Paint inside an owned playback window, even if it is in its own fullscreen space. */
+    public void showIn(Window owner, int percent) {
+        if (!(owner instanceof javax.swing.RootPaneContainer root) || !owner.isShowing()) {
+            show(owner, percent);
+            return;
+        }
+        if (window != null) window.setVisible(false);
+        javax.swing.JLayeredPane layers = root.getLayeredPane();
+        if (inWindow == null || inWindow.getParent() != layers) {
+            removeInWindow();
+            inWindow = new Card(true);
+            layers.add(inWindow, javax.swing.JLayeredPane.DRAG_LAYER);
+        }
+        Dimension size = inWindow.getPreferredSize();
+        inWindow.setBounds(Math.max(0, layers.getWidth() - size.width - 22), 22, size.width, size.height);
+        volume = percent;
+        shownAt = System.currentTimeMillis();
+        inWindow.repaint();
+        timer.restart();
+    }
+
+    private void removeInWindow() {
+        if (inWindow == null) return;
+        java.awt.Container parent = inWindow.getParent();
+        Rectangle bounds = inWindow.getBounds();
+        if (parent != null) {
+            parent.remove(inWindow);
+            parent.repaint(bounds.x, bounds.y, bounds.width, bounds.height);
+        }
+        inWindow = null;
+    }
+
     private void tick() {
         if (System.currentTimeMillis() - shownAt >= VISIBLE_MS + FADE_MS) {
             timer.stop();
-            window.setVisible(false);
-        } else card.repaint();
+            if (window != null) window.setVisible(false);
+            removeInWindow();
+        } else if (inWindow != null) inWindow.repaint();
+        else if (card != null) card.repaint();
     }
 
     private final class Card extends JComponent {
@@ -66,6 +102,8 @@ public final class VolumeOverlay {
             this.translucent = translucent;
             setPreferredSize(new Dimension(292, 70));
         }
+
+        @Override public boolean contains(int x, int y) { return false; }
 
         @Override protected void paintComponent(Graphics graphics) {
             Graphics2D g = (Graphics2D) graphics.create();

@@ -10,6 +10,22 @@ const action=document.querySelector('#disconnect');
 let player, timer, stateTimer, audioTimer, stop=false, sessionStarted=false, stopControllers=null;
 const autoAudio=new URL(location.href).searchParams.get('autoAudio')!=='0';
 let soundStarted=false, audioStarting=false, streamConnected=false, unavailableChecks=0;
+let playbackVolume = 100, volumeHud, volumeHudTimer;
+function showPlaybackVolume(level) {
+  playbackVolume = Math.max(0, Math.min(100, level));
+  const audio = player?.getAudioElement();
+  if (audio) audio.volume = playbackVolume / 100;
+  if (!volumeHud) {
+    volumeHud = document.createElement('div');
+    volumeHud.setAttribute('role', 'status');
+    volumeHud.style.cssText = 'position:fixed;top:24px;right:24px;z-index:2147483647;pointer-events:none;'
+      + 'padding:14px 20px;border-radius:12px;background:#181c24;color:white;font:600 19px system-ui;';
+  }
+  volumeHud.textContent = 'Volume ' + playbackVolume + '%';
+  (document.fullscreenElement || document.body).append(volumeHud);
+  clearTimeout(volumeHudTimer);
+  volumeHudTimer = setTimeout(() => volumeHud.remove(), 1500);
+}
 async function enableAudio() {
   if(audioStarting||soundStarted||stop)return;
   const audio=player?.getAudioElement();
@@ -17,6 +33,7 @@ async function enableAudio() {
   audioStarting=true;
   try {
     audio.muted=false;
+    audio.volume = playbackVolume / 100;
     await audio.play();
     soundStarted=true;
     errors.textContent='';
@@ -155,11 +172,62 @@ function gamepadFrame(pad,slot,deadzone=0.08){
   if(frame.Menu>0&&frame.View>0){frame.Menu=0;frame.View=0;frame.Nexus=1;}
   return frame;
 }
+
+// Only browser-owned pads use this adapter. WII-UU applies the gesture upstream for managed pads.
+class BrowserHomeVolume {
+  held = false;
+  used = false;
+  angle = null;
+  travel = 0;
+  recenter = false;
+  homeUntil = 0;
+
+  filter(frame, adjust, now = performance.now()) {
+    const x = frame.RightThumbXAxis, y = frame.RightThumbYAxis, radius = Math.hypot(x, y);
+    if (frame.Nexus > 0) {
+      if (!this.held) {
+        this.held = true;
+        this.used = false;
+        this.homeUntil = 0;
+        this.angle = null;
+        this.travel = 0;
+      }
+      if (radius < .45) {
+        this.angle = null;
+        this.travel = 0;
+      } else if (this.angle !== null || radius >= .62) {
+        const angle = Math.atan2(y, x);
+        if (this.angle !== null) {
+          const delta = Math.atan2(Math.sin(angle - this.angle), Math.cos(angle - this.angle));
+          this.travel = Math.abs(delta) > 2 * Math.PI / 3 ? 0 : this.travel + delta;
+          const step = Math.PI / 15;
+          const steps = Math.trunc(this.travel / step + Math.sign(this.travel) * 1e-9);
+          if (steps !== 0) {
+            this.travel -= steps * step;
+            this.used = true;
+            adjust(steps * 2);
+          }
+        }
+        this.angle = angle;
+      }
+    } else if (this.held) {
+      this.held = false;
+      this.recenter = this.used;
+      if (!this.used) this.homeUntil = now + 120;
+    }
+    if (radius < .45) this.recenter = false;
+    if (this.held || this.recenter) frame.RightThumbXAxis = frame.RightThumbYAxis = 0;
+    frame.Nexus = now < this.homeUntil ? 1 : 0;
+    return frame;
+  }
+}
+
 class WIIUUGamepad extends Gamepad {
   constructor(slot,physicalIndex){
     super(slot,{enable_keyboard:false,enable_vibration:true,
       gamepad_deadzone:0.08,gamepad_force_capture:false});
     this._physicalGamepadId=physicalIndex;
+    this.homeVolume=new BrowserHomeVolume();
   }
   // The upstream autodetection selects the LAST connected controller and
   // steals other players' devices. We assign stable slots ourselves.
@@ -168,8 +236,8 @@ class WIIUUGamepad extends Gamepad {
   onGamepadDisconnected(){}
   getGamepadState(){
     const pad=navigator.getGamepads?.()?.[this._physicalGamepadId];
-    if(!pad||this._isFocused===false)return undefined;
-    return gamepadFrame(pad,this._index);
+    if(!pad||this._isFocused===false){this.homeVolume=new BrowserHomeVolume();return undefined;}
+    return this.homeVolume.filter(gamepadFrame(pad,this._index), delta=>showPlaybackVolume(playbackVolume + delta));
   }
   handleVibration(report){
     const pad=navigator.getGamepads?.()?.[this._physicalGamepadId];
@@ -407,11 +475,18 @@ function controllerBridge(activePlayer){
     }
     syncKeyboard();
   };
+  let volumeRevision = 0;
   const refreshManager=async()=>{
     if(managerBusy||stop)return;
     managerBusy=true;
     try{
       const result=await request('controllers');
+      const setting = result?.volume;
+      if (Number.isInteger(setting?.level) && setting.level >= 0 && setting.level <= 100
+          && Number.isSafeInteger(setting.revision) && setting.revision > volumeRevision) {
+        volumeRevision = setting.revision;
+        showPlaybackVolume(setting.level);
+      }
       const next=new Map();
       for(const frame of Array.isArray(result?.pads)?result.pads:[]){
         const slot=frame?.GamepadIndex;

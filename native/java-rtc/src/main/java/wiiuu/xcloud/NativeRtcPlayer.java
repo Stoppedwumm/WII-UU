@@ -3,6 +3,7 @@ package wiiuu.xcloud;
 import com.google.gson.*;
 import dev.onvoid.webrtc.*;
 import dev.onvoid.webrtc.media.MediaType;
+import dev.onvoid.webrtc.media.audio.AudioTrack;
 import dev.onvoid.webrtc.media.video.VideoTrack;
 import dev.onvoid.webrtc.media.video.VideoTrackSink;
 import dev.onvoid.webrtc.media.video.VideoFrameAccess;
@@ -57,6 +58,8 @@ public final class NativeRtcPlayer {
     private FastVideoView view;
     private LoadingStage stage;
     private final java.util.function.Supplier<JComponent> loadingFactory;
+    private final java.util.function.IntSupplier volume;
+    private final java.util.function.Consumer<Window> onWindow;
     private final AtomicBoolean firstPicture=new AtomicBoolean();
     private final AtomicBoolean statsPending=new AtomicBoolean();
     private volatile String decoderStats="";
@@ -69,14 +72,18 @@ public final class NativeRtcPlayer {
     private boolean started, handshake, inputOpened, controlOpened, messageOpened;
     private int sequence;
     private volatile VideoTrack video;
+    private volatile AudioTrack audioTrack;
     private VideoTrackSink sink;
     private final java.util.function.Supplier<List<Map<String,Object>>> controllerFrames;
     private NativeRtcPlayer(int port,String secret,String title,boolean audio,java.util.function.Supplier<List<Map<String,Object>>> controllerFrames,
-            java.util.function.Supplier<JComponent> loadingFactory) {
+            java.util.function.Supplier<JComponent> loadingFactory, java.util.function.IntSupplier volume,
+            java.util.function.Consumer<Window> onWindow) {
         this.secret=secret;
         this.title=title;
         this.controllerFrames=Objects.requireNonNull(controllerFrames);
         this.loadingFactory=Objects.requireNonNull(loadingFactory);
+        this.volume=volume;
+        this.onWindow=onWindow;
         if(port<1||port>65535||secret==null||!secret.matches("[a-f0-9]{64}")||title==null)throw new IllegalArgumentException("Invalid launcher");
         endpoint=URI.create("http://127.0.0.1:"+port+"/api/");
         muted=!audio;
@@ -127,6 +134,7 @@ public final class NativeRtcPlayer {
             },KeyStroke.getKeyStroke(KeyEvent.VK_M,0),JComponent.WHEN_IN_FOCUSED_WINDOW);
             window.setTitle("WII-UU Xbox Cloud Player | Preparing Java RTC..."+(muted?" | Muted":""));
             window.pack();window.setLocationRelativeTo(null);window.setVisible(true);
+            onWindow.accept(window);
         });
     }
     private void setup(){
@@ -165,7 +173,9 @@ public final class NativeRtcPlayer {
                 else if(s==RTCPeerConnectionState.CLOSED)closing.set(true);
             }
             public void onTrack(RTCRtpTransceiver t){
-                if(t.getReceiver().getTrack() instanceof VideoTrack v && video==null){
+                var track = t.getReceiver().getTrack();
+                if (track instanceof AudioTrack audio) audioTrack = audio;
+                if(track instanceof VideoTrack v && video==null){
                     video=v;
                     // SHARED delivers an owned reference. Transfer it into the bounded
                     // mailbox; it releases both replaced and consumed frames.
@@ -347,8 +357,17 @@ public final class NativeRtcPlayer {
         else label("Streaming (Java RTC)");
         long lastState=System.nanoTime(),lastKeep=lastState,lastReport=lastState,lastRendered=0,lastDropped=0,lastPainted=0;
         int failures=0;boolean lastPlayout=false;
+        AudioTrack adjustedTrack = null;
+        int adjustedVolume = 100;
         Future<Boolean> pending=null;
         while(!closing.get()){
+            AudioTrack track = audioTrack;
+            int level = volume.getAsInt();
+            if (track != null && (track != adjustedTrack || level != adjustedVolume)) {
+                track.setVolume(level / 100d);
+                adjustedTrack = track;
+                adjustedVolume = level;
+            }
             boolean playout=stage.videoVisible()&&!muted;
             if(lastPlayout!=playout){peer.setAudioPlayout(playout);lastPlayout=playout;}
             if(open("message")&&!messageOpened){messageOpened=true;send("message",obj("type","Handshake","version","messageV1","id",UUID.randomUUID().toString(),"cv","0"));}
@@ -413,7 +432,14 @@ public final class NativeRtcPlayer {
     public static Runnable open(int port,String secret,String title,boolean audio,
             java.util.function.Supplier<List<Map<String,Object>>> frames,CompletableFuture<Void> finished,
             java.util.function.Supplier<JComponent> loadingFactory){
-        NativeRtcPlayer session=new NativeRtcPlayer(port,secret,title,audio,frames,loadingFactory);
+        return openWithVolume(port, secret, title, audio, frames, finished, loadingFactory, () -> 100, window -> {});
+    }
+
+    public static Runnable openWithVolume(int port, String secret, String title, boolean audio,
+            java.util.function.Supplier<List<Map<String,Object>>> frames, CompletableFuture<Void> finished,
+            java.util.function.Supplier<JComponent> loadingFactory, java.util.function.IntSupplier volume,
+            java.util.function.Consumer<Window> onWindow) {
+        NativeRtcPlayer session=new NativeRtcPlayer(port,secret,title,audio,frames,loadingFactory,volume,onWindow);
         Thread worker=new Thread(()->{
             try{session.run();if(session.rtcFailed)finished.completeExceptionally(new IllegalStateException("Java RTC connection failed"));else finished.complete(null);}
             catch(InterruptedException e){if(session.rtcFailed)finished.completeExceptionally(new IllegalStateException("Java RTC connection failed"));else finished.complete(null);}
