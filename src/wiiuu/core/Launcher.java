@@ -477,12 +477,27 @@ public final class Launcher {
         launch(game, false);
     }
 
+    public synchronized void launchDisc(DvdReader.Entry entry) throws LaunchException {
+        if (!Files.exists(entry.game().path())) throw new LaunchException("Insert the disc and scan again.");
+        if (entry.kind() == DvdReader.Kind.ROM) launch(entry.game());
+        else launch(entry.game(), true, entry);
+    }
+
+    public static boolean isVideo(Game game) {
+        return OpenBased.handles(game) || Reactions.handles(game) || game != null && game.system() == DvdReader.VIDEO;
+    }
+
     private synchronized void launch(Game game, boolean skipRecomp) throws LaunchException {
+        launch(game, skipRecomp, null);
+    }
+
+    private void launch(Game game, boolean skipRecomp, DvdReader.Entry disc) throws LaunchException {
         if (isRunning()) throw new LaunchException(current.name() + " is already running");
         String lending = lendingTo.get();
         if (lending != null) throw new LaunchException("This WII-UU is playing a game for " + lending + " right now");
         long request = ++launchRequest;
-        if (!OpenBased.handles(game) && !Reactions.handles(game) && BluetoothLink.multiplayerEnabled(config, game.system().id())) {
+        boolean video = isVideo(game);
+        if (disc == null && !video && BluetoothLink.multiplayerEnabled(config, game.system().id())) {
             if (!retroArch.hasCores(game.system())) throw new LaunchException("No Choccy Milk core for Bluetooth multiplayer on this system.");
             if (!BluetoothLink.supported() || !BluetoothLink.validAddress(BluetoothLink.peer(config)))
                 throw new LaunchException("Bluetooth multiplayer requires Linux and a paired peer MAC address.");
@@ -493,13 +508,15 @@ public final class Launcher {
             queueRecomp(game, request);
             throw new LaunchException("Checking for a native recomp…", true);
         }
-        if (!OpenBased.handles(game) && !Reactions.handles(game) && choccyFor(game)) {
+        if (disc == null && !video && choccyFor(game)) {
             launchChoccy(game, request);
             return;
         }
         List<String> cmd = null;
-        boolean video = OpenBased.handles(game) || Reactions.handles(game);
-        if (Reactions.handles(game)) {
+        if (disc != null) {
+            if (video) cmd = DvdReader.videoCommand(disc);
+            else cmd = resolve(physicalDiscCommand(config.command(game.system()), disc), game.system());
+        } else if (Reactions.handles(game)) {
             if (reactions == null) throw new LaunchException("Reaction videos aren't available");
             cmd = reactions.command(game);
         } else if (video) {
@@ -514,7 +531,7 @@ public final class Launcher {
                 throw new LaunchException(d.getMessage(), d.queued());
             }
         }
-        boolean viaRetroArch = cmd != null && !video;
+        boolean viaRetroArch = cmd != null && !video && disc == null;
         if (cmd == null) {
             String template = config.command(game.system());
             cmd = expand(template, game);
@@ -1035,6 +1052,19 @@ public final class Launcher {
                     .replace("{name}", game.name()));
         }
         return out;
+    }
+
+    /** PCSX2 expects a host drive option before any positional arguments. */
+    static List<String> physicalDiscCommand(String template, DvdReader.Entry disc) throws LaunchException {
+        List<String> command = expand(template, disc.game());
+        if (command.isEmpty()) throw new LaunchException("Set the PCSX2 command in Settings to play this disc.");
+        command.removeIf(disc.game().path().toAbsolutePath().toString()::equals);
+        int separator = command.lastIndexOf("--");
+        if (separator >= 0 && separator == command.size() - 1) command.remove(separator);
+        command.add("-disc");
+        String device = disc.device();
+        command.add(device.matches("[A-Za-z]:") ? device + "\\" : device);
+        return command;
     }
 
     static List<String> tokenize(String s) {

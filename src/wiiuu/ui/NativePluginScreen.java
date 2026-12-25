@@ -8,6 +8,7 @@ import java.net.*;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 import javax.imageio.*;
 import javax.imageio.stream.ImageInputStream;
 import javax.swing.SwingUtilities;
@@ -23,6 +24,7 @@ final class NativePluginScreen implements AutoCloseable {
     private NativePluginSession session;
     private NativePluginSession.View model;
     private final Runnable repaint, exit;
+    private final Consumer<String> builtInAction;
     private final List<Action> actions = new ArrayList<>();
     private final List<Hit> hits = new ArrayList<>();
     private final Map<String, BufferedImage> images = new LinkedHashMap<>();
@@ -35,7 +37,12 @@ final class NativePluginScreen implements AutoCloseable {
     private int focus, page, columns = 3, perPage = 6;
 
     NativePluginScreen(String title, Runnable repaint, Runnable exit) {
+        this(title, repaint, exit, null);
+    }
+
+    NativePluginScreen(String title, Runnable repaint, Runnable exit, Consumer<String> builtInAction) {
         this.repaint = repaint; this.exit = exit;
+        this.builtInAction = builtInAction;
         model = new NativePluginSession.View("v0", title, true, "Loading plugin...", List.of());
         rebuild();
     }
@@ -102,7 +109,10 @@ final class NativePluginScreen implements AutoCloseable {
                         null, null, field.value());
                 if (value != null && value.length() <= 256 && session != null) session.submitText(field.id(), value);
             }
-        } else if (!selected.button().busy() && session != null) session.activate(selected.button().id());
+        } else if (!selected.button().busy()) {
+            if (builtInAction != null) builtInAction.accept(selected.button().id());
+            else if (session != null) session.activate(selected.button().id());
+        }
     }
     void page(int delta) {
         page = Math.max(0, Math.min(pages() - 1, page + Integer.signum(delta)));

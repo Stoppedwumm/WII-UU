@@ -156,7 +156,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
                 if (current != null && current.embeddedButton(player, b, down)) return true;
                 // HOME also ends a video (mpv, VLC...), the only way out with just a controller
                 Game g = launcher.current();
-                boolean video = g != null && (wiiuu.core.OpenBased.handles(g) || wiiuu.core.Reactions.handles(g));
+                boolean video = Launcher.isVideo(g);
                 if (b == wiiuu.input.PadButton.HOME && (launcher.inChoccy() || video)) {
                     if (down) closeGame();
                     return true;
@@ -204,7 +204,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
     private boolean typesKeysFor(Game g) {
         if (g == null) return true;
         // video players only know keys
-        if (wiiuu.core.OpenBased.handles(g) || wiiuu.core.Reactions.handles(g)) return config.getBool("system.openbased.keys", true);
+        if (Launcher.isVideo(g)) return config.getBool("system.openbased.keys", true);
         if (wiiuu.core.Buzz.active(config, g)) return true;       // PCSX2's Buzz! buzzers are bound to keys
         String perSystem = config.get("system." + g.system().id() + ".keys", null);
         if (perSystem != null) return Boolean.parseBoolean(perSystem.trim());
@@ -645,6 +645,18 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         } catch (Launcher.LaunchException e) {
             dual.end();
             view.showToast(e.getMessage());
+        }
+    }
+
+    @Override
+    public String launchDisc(wiiuu.core.DvdReader.Entry entry) {
+        try {
+            launcher.launchDisc(entry);
+            return null;
+        } catch (Launcher.LaunchException e) {
+            if (!e.accepted()) return e.getMessage();
+            view.showToast(e.getMessage());
+            return null;
         }
     }
 

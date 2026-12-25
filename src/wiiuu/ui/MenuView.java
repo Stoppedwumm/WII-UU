@@ -65,6 +65,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     public interface Actions {
         void launch(Game game);
 
+        default String launchDisc(wiiuu.core.DvdReader.Entry entry) { return "DVD playback is unavailable."; }
+
         void openSettings();
 
         default void openAchievements(Game game) { openSettings(); }
@@ -654,7 +656,10 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     public void setPlaying(Game g) {
-        if (g != null) wakeStandby();
+        if (g != null) {
+            wakeStandby();
+            if (dvdReader != null) closeNativePlugin();
+        }
         if (g == null) {
             choccyScreen.clear();                         // Choccy Milk's last picture goes with its game
         }
@@ -1245,6 +1250,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     private SettingsScreen settings;
     private volatile NativePluginScreen nativePlugin;
+    private DvdReaderPanel dvdReader;
     private volatile EmbeddedAppSession embeddedApp;
     private volatile XboxCloudNativeScreen xcloudPanel;
     private volatile YouTubeTvSession youtubeTv;
@@ -1380,7 +1386,13 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     private void closeNativePlugin() {
         if (nativePlugin == null) return;
-        nativePlugin.close(); nativePlugin = null;
+        if (dvdReader != null) {
+            dvdReader.close();
+            dvdReader = null;
+        } else {
+            nativePlugin.close();
+        }
+        nativePlugin = null;
         lastInput = System.currentTimeMillis();
         repaint();
     }
@@ -1388,6 +1400,12 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         nativePlugin = new NativePluginScreen(entry.name(), this::repaint, this::closeNativePlugin);
         nativePlugin.start(config, entry);
         repaint();
+    }
+
+    private void openDvdReader() {
+        dvdReader = new DvdReaderPanel(this::repaint, this::closeNativePlugin, actions::launchDisc);
+        nativePlugin = dvdReader.screen();
+        dvdReader.scan();
     }
 
 
@@ -1829,6 +1847,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                 wiiuu.core.PluginStore.Entry plugin = dockPlugins.get(dockSel - Dock.values().length);
                 if (plugin.embeddedPlugin()) { openEmbeddedPlugin(plugin); return; }
                 if (plugin.nativePlugin()) { openNativePlugin(plugin); return; }
+                if (plugin.discPlugin()) { openDvdReader(); return; }
                 if (plugin.tvPlugin()) { openYouTubeTv(plugin); return; }
                 if (plugin.externalPlugin() && plugin.id().equals("xcloud")) {
                     openXboxCloud(plugin);

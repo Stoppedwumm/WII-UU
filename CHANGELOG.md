@@ -10,6 +10,7 @@ in Settings > General > What's new, and before installing an update.
 - Apply volume inside YouTube TV, Xbox Cloud Gaming and Choccy Milk, with an overlay in the active player.
 - Set up portable Node.js and npm automatically when installing the shared plugin runtime.
 - Add Sleep to the Power menu with display power-off and controller or GamePad wake.
+- Add a DVD Reader plugin for DVD-Video, data disc ROMs and direct PlayStation 2 disc playback.
 
 ## 2.2.5 (2026-12-10)
 - Android QOL

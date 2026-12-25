@@ -2042,7 +2042,7 @@ public final class SettingsScreen {
             }, () -> wiiuu.core.PluginStore.installing() ? "Installing..." : wiiuu.core.PluginStore.ready(config) ? "Installed" : "Not installed", null));
             rows.add(new Info(pluginStatus));
             for (wiiuu.core.PluginStore.Entry entry : wiiuu.core.PluginStore.catalog()) {
-                String kind = entry.externalPlugin() ? " · Xbox streaming" : entry.embeddedPlugin() ? " · Built-in app"
+                String kind = entry.externalPlugin() ? " · Xbox streaming" : entry.embeddedPlugin() || entry.discPlugin() ? " · Built-in app"
                         : entry.nativePlugin() ? " · Native" : entry.tvPlugin() ? " · TV mode" : " · Website";
                 rows.add(new Header(entry.name() + kind));
                 rows.add(new Info(entry.description()));
@@ -2235,7 +2235,7 @@ public final class SettingsScreen {
         r.add(new Link("User profiles", "Create, rename or switch local profiles with separate settings, sign-ins and saves.",
                 () -> wiiuu.core.Config.Users.active(config.home()).name(), this::profilesPage));
         r.add(new Header("Apps"));
-        r.add(new Link("Plugin store", "Activate bundled JavaScript apps for the bottom bar.", null, this::pluginStorePage));
+        r.add(new Link("Plugin store", "Activate bundled apps for the bottom bar.", null, this::pluginStorePage));
         r.add(new Header("Storage"));
         r.add(new Action("Storage and migration", "Choose a new drive or transfer WII-UU data over the local network.", () -> {
             if (view.gameRunning()) { say("Close the current game before transferring data."); return; }
