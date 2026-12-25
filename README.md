@@ -138,19 +138,6 @@ WII-UU window to wake. Display power control works through Windows, macOS, Linux
 a compatible Wayland compositor with `wlopm` installed. When display power control is
 unavailable, WII-UU blanks its window and pauses menu music until you wake it.
 
-### DVD Reader
-
-Enable **DVD Reader** in **Settings → System → Plugin store**, insert a disc, and open
-**DVD Reader** from the bottom bar. A standalone DVD-Video disc plays in VLC or mpv.
-A mounted PlayStation 2 disc launches directly in PCSX2 on Windows or Linux.
-
-A data DVD can contain video files or a `ROMs` folder. Pick a game from the plugin to
-launch it with your usual emulator settings. Use folders such as `ROMs/ps1`,
-`ROMs/ps2`, or `ROMs/wii` for formats shared by several consoles.
-The games play from the disc. Choose **Scan disc** after swapping media.
-Windows, macOS and Linux support browsing mounted discs. Linux also tries to mount
-an inserted disc read-only when UDisks is available.
-
 The existing installation is the **Default user**; its `config.properties` and saves
 remain exactly where they were. Additional users store their personal settings and
 Choccy Milk saves under `<WIIUU_HOME>/profiles/<user-id>/`. RetroAchievements and
@@ -279,6 +266,19 @@ like a knob. Clockwise raises the volume and counterclockwise lowers it. YouTube
 Xbox Cloud Gaming and Choccy Milk apply the change to their own playback and display
 the volume inside the player. Other games and plugins use the system volume. A plain
 **HOME** press takes effect on release.
+
+## DVD Reader
+
+Enable **DVD Reader** in **Settings → System → Plugin store**, insert a disc, and open
+**DVD Reader** from the bottom bar. A standalone DVD-Video disc plays in VLC or mpv.
+A mounted PlayStation 2 disc launches directly in PCSX2 on Windows or Linux.
+
+A data DVD can contain video files or a `ROMs` folder. Pick a game from the plugin to
+launch it with your usual emulator settings. Use folders such as `ROMs/ps1`,
+`ROMs/ps2`, or `ROMs/wii` for formats shared by several consoles.
+The games play from the disc. Choose **Scan disc** after swapping media.
+Windows, macOS and Linux support browsing mounted discs. Linux also tries to mount
+an inserted disc read-only when UDisks is available.
 
 ## OpenBased videos
 
