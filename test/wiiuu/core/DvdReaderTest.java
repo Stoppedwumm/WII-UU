@@ -71,6 +71,25 @@ public final class DvdReaderTest {
         PluginStore.setEnabled(config, plugin, true);
         check(PluginStore.active(config).contains(plugin) && plugin.script().isEmpty(), "DVD Reader is a built-in dock plugin");
         check(!Files.exists(config.home().resolve("plugin-runtime")), "DVD Reader needs no Node runtime");
+        Path authored = Files.createDirectory(root.resolve("Curated disc"));
+        Files.createDirectories(authored.resolve("ROMs/nes/1"));
+        Path curatedFile = Files.write(authored.resolve("ROMs/nes/1/game.nes"), new byte[]{1});
+        Files.createDirectory(authored.resolve(DiscManifest.MEDIA));
+        Path intro = Files.write(authored.resolve("WIIUU-MEDIA/intro.mp4"), new byte[]{2});
+        Path theme = Files.write(authored.resolve("WIIUU-MEDIA/theme.mid"), new byte[]{3});
+        Files.write(authored.resolve("WIIUU-MEDIA/cover.png"), new byte[]{4});
+        new DiscManifest("Favorites", "Creator", "Collection notes", "WIIUU-MEDIA/intro.mp4",
+                "WIIUU-MEDIA/theme.mid", "../../outside.png",
+                List.of(new DiscManifest.Title("nes", "ROMs/nes/1/game.nes", "Game title",
+                        "WIIUU-MEDIA/cover.png", "https://example.com/audio.mp3"))).write(authored);
+        var collection = DvdReader.readCollection(authored);
+        check(collection.title().equals("Favorites") && collection.description().equals("Collection notes"),
+                "Authored disc metadata is readable");
+        check(collection.intro().game().path().equals(intro) && collection.theme().equals(theme), "Intro and MIDI are found");
+        check(collection.cover() == null && collection.games().get(0).theme() == null, "External assets are ignored");
+        var curated = collection.games().get(0);
+        check(curated.entry().game().path().equals(curatedFile) && curated.entry().game().name().equals("Game title")
+                && curated.cover().endsWith("cover.png"), "Curated game title and cover override the raw filename");
         System.out.println("DVD Reader format detection, track boundaries, optical commands and plugin activation passed");
     }
 

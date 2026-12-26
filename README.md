@@ -280,6 +280,9 @@ The games play from the disc. Choose **Scan disc** after swapping media.
 Windows, macOS and Linux support browsing mounted discs. Linux also tries to mount
 an inserted disc read-only when UDisks is available.
 
+Use the standalone [Disc Creator](https://wiiuu.stoppedwumm.net/support/creators/#disc)
+to make a game DVD with an intro, cover art, collection notes, and audio or MIDI themes.
+
 ## OpenBased videos
 
 WII-UU can show the movies and episodes on an [OpenBased](https://github.com/Stoppedwumm/openbased)

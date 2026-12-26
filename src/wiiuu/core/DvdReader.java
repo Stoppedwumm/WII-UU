@@ -24,7 +24,12 @@ import java.util.regex.Pattern;
 public final class DvdReader {
     public enum Kind { DVD_VIDEO, VIDEO_FILE, GAME_DISC, ROM }
     public record Entry(Game game, Kind kind, String device) {}
-    public record Scan(List<Entry> entries, String status) {}
+    public record CuratedGame(Entry entry, Path cover, Path theme) {}
+    public record Collection(String title, String author, String description, Path cover, Path theme,
+                             Entry intro, List<CuratedGame> games) {}
+    public record Scan(List<Entry> entries, List<Collection> collections, String status) {
+        public Scan(List<Entry> entries, String status) { this(entries, List.of(), status); }
+    }
     record Drive(Path root, String device) {}
 
     public static final GameSystem VIDEO = new GameSystem("dvd-video", "DVD Video", "DVD", "DVD",
@@ -32,7 +37,6 @@ public final class DvdReader {
     private static final Set<String> VIDEOS = Set.of("mp4", "m4v", "mkv", "avi", "mov", "mpg", "mpeg", "webm", "vob", "ts");
     private static final Pattern BOOT2 = Pattern.compile("(?im)^\\h*BOOT2\\h*=\\h*cdrom0:");
     private static final Pattern BOOT = Pattern.compile("(?im)^\\h*BOOT\\h*=\\h*cdrom:");
-    private static final Pattern CUE_FILE = Pattern.compile("(?i)^\\s*FILE\\s+(?:\"([^\"]+)\"|(\\S+))\\s+\\S+\\s*$");
     private static final LinkOption NO_LINKS = LinkOption.NOFOLLOW_LINKS;
     private static final int SECTOR = 2048;
     private static final String OS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
@@ -51,18 +55,48 @@ public final class DvdReader {
             return new Scan(List.of(), "DVD Reader supports Windows, macOS and Linux.");
         }
         List<Entry> entries = new ArrayList<>();
+        List<Collection> collections = new ArrayList<>();
         for (Drive drive : drives) {
             if (Thread.interrupted()) throw new InterruptedException();
             try {
-                entries.addAll(readDisc(drive, !OS.contains("mac")));
-            } catch (IOException ignored) {
+                Collection collection = readCollection(drive.root());
+                if (collection != null) collections.add(collection);
+                else entries.addAll(readDisc(drive, !OS.contains("mac")));
+            } catch (IOException | IllegalArgumentException ignored) {
                 // A disc may have been removed while we were reading it.
             }
         }
+        int count = entries.size() + collections.size();
         String status = drives.isEmpty() ? "Insert and mount a disc, then select Scan disc."
-                : entries.isEmpty() ? "No playable video or supported games found on the disc."
-                : entries.size() + (entries.size() == 1 ? " item" : " items") + " on disc";
-        return new Scan(List.copyOf(entries), status);
+                : count == 0 ? "No playable video or supported games found on the disc."
+                : count + (count == 1 ? " item" : " items") + " on disc";
+        return new Scan(List.copyOf(entries), List.copyOf(collections), status);
+    }
+
+    static Collection readCollection(Path root) throws IOException {
+        DiscManifest manifest = DiscManifest.read(root);
+        if (manifest == null) return null;
+        List<CuratedGame> games = new ArrayList<>();
+        for (DiscManifest.Title row : manifest.games()) {
+            var system = Systems.ALL.stream().filter(s -> s.id().equals(row.system())).findFirst().orElse(null);
+            Path game = DiscManifest.localFile(root, row.file());
+            if (system == null || game == null || !game.startsWith(root.resolve("ROMs"))
+                    || !system.matches(game.getFileName().toString()) || !DiscManifest.tracksPresent(root, game)) continue;
+            Game standard = Library.toGame(system, root, game);
+            Game named = new Game(system, row.title().isBlank() ? standard.name() : row.title(), game, standard.covers());
+            games.add(new CuratedGame(new Entry(named, Kind.ROM, null),
+                    asset(root, row.cover(), DiscManifest.ART), asset(root, row.theme(), DiscManifest.AUDIO)));
+        }
+        Path intro = asset(root, manifest.intro(), DiscManifest.VIDEO);
+        Entry cutscene = intro == null ? null : new Entry(new Game(VIDEO, manifest.title() + " intro", intro, List.of()), Kind.VIDEO_FILE, null);
+        return new Collection(manifest.title(), manifest.author(), manifest.description(),
+                asset(root, manifest.cover(), DiscManifest.ART), asset(root, manifest.theme(), DiscManifest.AUDIO),
+                cutscene, List.copyOf(games));
+    }
+
+    private static Path asset(Path root, String relative, Set<String> formats) throws IOException {
+        Path file = DiscManifest.localFile(root, relative);
+        return file != null && formats.contains(DiscManifest.extension(file)) ? file : null;
     }
 
     static List<Entry> readDisc(Drive drive, boolean physicalPs2) throws IOException {
@@ -91,7 +125,7 @@ public final class DvdReader {
                 if (Thread.currentThread().isInterrupted()) return FileVisitResult.TERMINATE;
                 if (dir.equals(root)) return FileVisitResult.CONTINUE;
                 String name = lower(dir.getFileName().toString());
-                return name.startsWith(".") || Set.of("video_ts", "audio_ts", "covers").contains(name)
+                return name.startsWith(".") || Set.of("video_ts", "audio_ts", "covers", "wiiuu-media").contains(name)
                         ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
 
@@ -107,7 +141,7 @@ public final class DvdReader {
                         files.add(new Entry(Library.toGame(VIDEO, root, file), Kind.VIDEO_FILE, null));
                     } else if (romFolder || relative.getNameCount() == 1) {
                         GameSystem system = matchSystem(file, relative, romFolder);
-                        if (system != null && safeDescriptor(root, file, ext))
+                        if (system != null && DiscManifest.tracksPresent(root, file))
                             files.add(new Entry(Library.toGame(system, root, file), Kind.ROM, null));
                     }
                 } catch (IOException | IllegalArgumentException ignored) {
@@ -202,47 +236,6 @@ public final class DvdReader {
     private static String sonySystem(String config) {
         if (BOOT2.matcher(config).find()) return "ps2";
         return BOOT.matcher(config).find() ? "ps1" : null;
-    }
-
-    /** Disc-side descriptor files may refer to other tracks, but those must be on this disc. */
-    private static boolean safeDescriptor(Path root, Path file, String ext) throws IOException {
-        if (!Set.of("cue", "gdi", "m3u", "ccd").contains(ext)) return true;
-        if (ext.equals("ccd"))
-            return discFile(root, file.resolveSibling(Library.stripExtension(file.getFileName().toString()) + ".img"));
-        List<String> lines = readText(file).lines().map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#")).toList();
-        if (ext.equals("gdi")) {
-            if (lines.isEmpty() || !lines.get(0).matches("[0-9]+")) return false;
-            lines = lines.subList(1, lines.size());
-        }
-        boolean track = false;
-        for (String line : lines) {
-            String name;
-            if (ext.equals("cue")) {
-                if (!line.toUpperCase(Locale.ROOT).startsWith("FILE")) continue;
-                var match = CUE_FILE.matcher(line);
-                if (!match.matches()) return false;
-                name = match.group(1) == null ? match.group(2) : match.group(1);
-            } else if (ext.equals("gdi")) {
-                List<String> parts = Launcher.tokenize(line);
-                if (parts.size() != 6) return false;
-                name = parts.get(4);
-            } else {
-                name = line;
-            }
-            if (name.contains(":")) return false;
-            Path ref = file.resolveSibling(name.replace('\\', '/')).normalize();
-            if (!discFile(root, ref)) return false;
-            String nested = extension(ref.getFileName().toString());
-            if (ext.equals("m3u") && (nested.equals("m3u") || !safeDescriptor(root, ref, nested))) return false;
-            track = true;
-        }
-        return track;
-    }
-
-    private static boolean discFile(Path root, Path file) throws IOException {
-        return file.startsWith(root) && Files.isRegularFile(file, NO_LINKS)
-                && file.toRealPath().startsWith(root.toRealPath());
     }
 
     private static String readText(Path file) throws IOException {

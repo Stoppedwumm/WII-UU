@@ -658,7 +658,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     public void setPlaying(Game g) {
         if (g != null) {
             wakeStandby();
-            if (dvdReader != null) closeNativePlugin();
+            if (dvdReader != null && !dvdReader.playingFromCollection(g)) closeNativePlugin();
         }
         if (g == null) {
             choccyScreen.clear();                         // Choccy Milk's last picture goes with its game
@@ -668,7 +668,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             mascotKey = null;
         }
         if (g != null && nativePortPicker != null) finishNativePort(null);
+        Game previous = playing;
         playing = g;
+        if (g == null && dvdReader != null) dvdReader.playbackEnded(previous);
         showPad = false;
         confirmQuit = false;
         updateMusic();
@@ -1353,6 +1355,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     public void shutdownEmbeddedPlugin() {
         EmbeddedAppSession app = embeddedApp;
         if (app != null) app.closeAndWait();
+        if (dvdReader != null) dvdReader.close();
     }
 
     public boolean embeddedGameRunning() {
@@ -1394,6 +1397,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         }
         nativePlugin = null;
         lastInput = System.currentTimeMillis();
+        updateMusic();
         repaint();
     }
     private void openNativePlugin(wiiuu.core.PluginStore.Entry entry) {
@@ -1403,8 +1407,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
     private void openDvdReader() {
-        dvdReader = new DvdReaderPanel(this::repaint, this::closeNativePlugin, actions::launchDisc);
+        dvdReader = new DvdReaderPanel(this::repaint, this::closeNativePlugin, actions::launchDisc, actions::closeGame);
         nativePlugin = dvdReader.screen();
+        updateMusic();
         dvdReader.scan();
     }
 
@@ -1620,7 +1625,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     private void updateMusic() {
         // not while the first boot's intro (with its own beat) is pending or playing
         MenuAudio.get().musicOn(!sleeping && musicEnabled && revealed && playing == null && intro == null && !introPending && !idleOwnMusic && boss == null
-                && cinema == null && embeddedApp == null && youtubeTv == null
+                && cinema == null && embeddedApp == null && youtubeTv == null && dvdReader == null
                 && (xcloudPanel == null || !xcloudPanel.streamActive()));
     }
 
@@ -1908,6 +1913,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         if (youtubeTv != null) { youtubeTv.send(YouTubeTvSession.Key.Escape); return; }
         if (nativePortPicker != null) { finishNativePort(null); return; }
         if (xcloudPanel != null && migration == null) { xcloudPanel.back(); return; }
+        if (dvdReader != null && migration == null) { dvdReader.back(); return; }
         if (nativePlugin != null && migration == null) { closeNativePlugin(); return; }
         if (migration != null) { migration.back(this); return; }
         if (wakeIdle()) return;
@@ -2366,7 +2372,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
                     return;
                 }
                 if (nativePlugin != null) {
-                    if (e.getButton() == MouseEvent.BUTTON3) closeNativePlugin();
+                    if (e.getButton() == MouseEvent.BUTTON3) back();
                     else if (e.getButton() == MouseEvent.BUTTON1) nativePlugin.click(e.getX(), e.getY());
                     return;
                 }

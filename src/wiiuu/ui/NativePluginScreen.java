@@ -5,6 +5,8 @@ import java.awt.geom.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
@@ -25,6 +27,7 @@ final class NativePluginScreen implements AutoCloseable {
     private NativePluginSession.View model;
     private final Runnable repaint, exit;
     private final Consumer<String> builtInAction;
+    private final Consumer<String> builtInFocus;
     private final List<Action> actions = new ArrayList<>();
     private final List<Hit> hits = new ArrayList<>();
     private final Map<String, BufferedImage> images = new LinkedHashMap<>();
@@ -34,15 +37,20 @@ final class NativePluginScreen implements AutoCloseable {
     });
     private boolean closed;
     private String error;
+    private String details = "";
+    private int detailPages = 1;
+    private long artworkEpoch;
     private int focus, page, columns = 3, perPage = 6;
 
     NativePluginScreen(String title, Runnable repaint, Runnable exit) {
-        this(title, repaint, exit, null);
+        this(title, repaint, exit, null, null);
     }
 
-    NativePluginScreen(String title, Runnable repaint, Runnable exit, Consumer<String> builtInAction) {
+    NativePluginScreen(String title, Runnable repaint, Runnable exit, Consumer<String> builtInAction,
+                       Consumer<String> builtInFocus) {
         this.repaint = repaint; this.exit = exit;
         this.builtInAction = builtInAction;
+        this.builtInFocus = builtInFocus;
         model = new NativePluginSession.View("v0", title, true, "Loading plugin...", List.of());
         rebuild();
     }
@@ -56,13 +64,26 @@ final class NativePluginScreen implements AutoCloseable {
     void accept(NativePluginSession.View view) {
         String selected = focus >= 0 && focus < actions.size() && actions.get(focus).button() != null ? actions.get(focus).button().id() : null;
         boolean newView = !model.id().equals(view.id()) || model.entries().isEmpty() && !view.entries().isEmpty();
-        model = view; error = null; rebuild();
+        model = view; error = null; details = ""; rebuild();
         if (newView) { page = 0; focus = firstOnPage(); }
         else if (selected != null) for (int i = 0; i < actions.size(); i++)
             if (actions.get(i).button() != null && selected.equals(actions.get(i).button().id())) { focus = i; break; }
         focus = Math.max(0, Math.min(focus, actions.size() - 1));
         page = Math.max(0, Math.min(page, pages() - 1));
+        notifyFocus();
         repaint.run();
+    }
+
+    void showDetails(String title, String text) {
+        accept(new NativePluginSession.View("details", title, true, "", List.of()));
+        details = text;
+        repaint.run();
+    }
+
+    private void notifyFocus() {
+        if (builtInFocus == null) return;
+        var button = focus >= 0 && focus < actions.size() ? actions.get(focus).button() : null;
+        builtInFocus.accept(button == null ? "" : button.id());
     }
     private void rebuild() {
         hits.clear(); actions.clear();
@@ -79,6 +100,7 @@ final class NativePluginScreen implements AutoCloseable {
         return 0;
     }
     void navigate(int dx, int dy) {
+        if (!details.isEmpty()) { page(dy != 0 ? dy : dx); return; }
         if (actions.isEmpty()) return;
         if (dx != 0) focus = Math.max(0, Math.min(actions.size() - 1, focus + Integer.signum(dx)));
         else if (dy != 0) {
@@ -95,6 +117,7 @@ final class NativePluginScreen implements AutoCloseable {
             }
         }
         if (actions.get(focus).entry() >= 0) page = actions.get(focus).entry() / perPage;
+        notifyFocus();
         repaint.run();
     }
     void activate() {
@@ -115,12 +138,14 @@ final class NativePluginScreen implements AutoCloseable {
         }
     }
     void page(int delta) {
-        page = Math.max(0, Math.min(pages() - 1, page + Integer.signum(delta)));
+        page = Math.max(0, Math.min((details.isEmpty() ? pages() : detailPages) - 1, page + Integer.signum(delta)));
         hits.clear();
-        focus = firstOnPage(); repaint.run();
+        focus = firstOnPage();
+        notifyFocus();
+        repaint.run();
     }
     void click(int x, int y) {
-        for (Hit hit : hits) if (hit.rectangle().contains(x, y)) { focus = hit.focus(); activate(); return; }
+        for (Hit hit : hits) if (hit.rectangle().contains(x, y)) { focus = hit.focus(); notifyFocus(); activate(); return; }
     }
     void paint(Graphics2D g, int width, int height) {
         g.setColor(MenuView.dark ? new Color(25, 29, 38) : new Color(243, 246, 250)); g.fillRect(0, 0, width, height);
@@ -134,6 +159,10 @@ final class NativePluginScreen implements AutoCloseable {
         if (model.closeButton()) {
             Rectangle2D close = new Rectangle2D.Float(width - margin - 90 * unit, 22 * unit, 90 * unit, 42 * unit);
             button(g, close, "Close", focus == 0, false, unit); hits.add(new Hit(close, 0));
+        }
+        if (!details.isEmpty()) {
+            paintDetails(g, width, height, margin, top, unit);
+            return;
         }
         columns = width >= 1000 ? 3 : width >= 650 ? 2 : 1;
         int rows = height >= 650 ? 2 : 1;
@@ -204,6 +233,28 @@ final class NativePluginScreen implements AutoCloseable {
         g.setColor(MenuView.TEXT_DIM); g.setFont(MenuView.font(Font.PLAIN, 12 * unit));
         g.drawString("A: Select/Edit   B: Close   Left/Right: controls   Up/Down: panels   L/R or scroll: page " + (page + 1) + "/" + pages(), margin, height - 15 * unit);
     }
+
+    private void paintDetails(Graphics2D g, int width, int height, float margin, float top, float unit) {
+        g.setColor(MenuView.CARD);
+        g.fill(new RoundRectangle2D.Float(margin, top, width - 2 * margin, height - top - 55 * unit, 20 * unit, 20 * unit));
+        g.setColor(MenuView.TEXT);
+        g.setFont(MenuView.font(Font.PLAIN, 18 * unit));
+        int lineHeight = g.getFontMetrics().getHeight() + 4;
+        int perPage = Math.max(1, (int) (height - top - 100 * unit) / lineHeight);
+        List<String> lines = new ArrayList<>();
+        for (String paragraph : details.split("\\R", -1)) {
+            if (paragraph.isBlank()) lines.add("");
+            else lines.addAll(UiText.wrap(paragraph, g.getFontMetrics(), width - 2 * margin - 48 * unit, 200));
+        }
+        detailPages = Math.max(1, (lines.size() + perPage - 1) / perPage);
+        page = Math.min(page, detailPages - 1);
+        int first = page * perPage;
+        for (int i = first; i < Math.min(first + perPage, lines.size()); i++)
+            g.drawString(lines.get(i), margin + 24 * unit, top + 32 * unit + (i - first) * lineHeight);
+        g.setColor(MenuView.TEXT_DIM);
+        g.setFont(MenuView.font(Font.PLAIN, 13 * unit));
+        g.drawString("B: Back   Up/Down or scroll: page " + (page + 1) + "/" + detailPages, margin, height - 22 * unit);
+    }
     private static String ellipsize(Graphics2D g, String value, float width) { return UiText.ellipsize(value, g.getFontMetrics(), width); }
     private static void centered(Graphics2D g, String text, float x, float baseline) {
         g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2f, baseline);
@@ -219,12 +270,20 @@ final class NativePluginScreen implements AutoCloseable {
         if (url.isEmpty()) return null;
         BufferedImage cached = images.get(url); if (cached != null) return cached;
         if (closed || !requested.add(url)) return null;
+        long epoch = artworkEpoch;
         loader.submit(() -> {
             BufferedImage loaded = null;
-            try { loaded = loadImage(URI.create(url)); } catch (Exception ignored) { }
+            try {
+                URI uri = URI.create(url);
+                if (builtInAction != null && "file".equals(uri.getScheme())) {
+                    try (var input = Files.newInputStream(Path.of(uri))) {
+                        loaded = decodeImage(input.readNBytes(16 * 1024 * 1024 + 1), 16 * 1024 * 1024);
+                    }
+                } else loaded = loadImage(uri);
+            } catch (Exception ignored) { }
             BufferedImage result = loaded;
             SwingUtilities.invokeLater(() -> {
-                if (closed) return;
+                if (closed || epoch != artworkEpoch) return;
                 if (result != null) {
                     if (images.size() >= 64) { String oldest = images.keySet().iterator().next(); images.remove(oldest); requested.remove(oldest); }
                     images.put(url, result);
@@ -233,6 +292,12 @@ final class NativePluginScreen implements AutoCloseable {
             });
         });
         return null;
+    }
+
+    void clearArtwork() {
+        artworkEpoch++;
+        images.clear();
+        requested.clear();
     }
     private static BufferedImage loadImage(URI uri) throws IOException {
         for (int redirects = 0; redirects < 6; redirects++) {
@@ -260,20 +325,28 @@ final class NativePluginScreen implements AutoCloseable {
                     }
                     bytes = buffer.toByteArray();
                 }
-                if (bytes.length > 2 * 1024 * 1024) return null;
-                try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-                    var readers = ImageIO.getImageReaders(input); if (!readers.hasNext()) return null;
-                    ImageReader reader = readers.next();
-                    try {
-                        reader.setInput(input); int w = reader.getWidth(0), h = reader.getHeight(0);
-                        if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null;
-                        var params = reader.getDefaultReadParam(); int sub = Math.max(1, Math.max(w / 400, h / 240));
-                        params.setSourceSubsampling(sub, sub, 0, 0); return reader.read(0, params);
-                    } finally { reader.dispose(); }
-                }
+                return decodeImage(bytes, 2 * 1024 * 1024);
             } finally { connection.disconnect(); }
         }
         return null;
+    }
+
+    private static BufferedImage decodeImage(byte[] bytes, int limit) throws IOException {
+        if (bytes.length > limit) return null;
+        try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) return null;
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(input);
+                int w = reader.getWidth(0), h = reader.getHeight(0);
+                if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return null;
+                var params = reader.getDefaultReadParam();
+                int sub = Math.max(1, Math.max(w / 400, h / 240));
+                params.setSourceSubsampling(sub, sub, 0, 0);
+                return reader.read(0, params);
+            } finally { reader.dispose(); }
+        }
     }
     @Override public void close() { closed = true; loader.shutdownNow(); if (session != null) session.close(); images.clear(); }
 }

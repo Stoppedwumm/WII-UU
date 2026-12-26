@@ -247,7 +247,7 @@ jobs:
             node archive/client.mjs --url "$ARCHIVE_URL" --manifest build/release-feed/version.json \
               --asset "dist/WII-UU-$VERSION.zip" --asset CHANGELOG.md \
               --asset build/ChoccyMilk.jar --asset build/CrossMatcha.jar --asset build/WII-UU-Cleanup.jar \
-              --asset build/WII-UU-OEM-Creator.jar --asset build/WII-UU-Reactions.jar \
+              --asset build/WII-UU-OEM-Creator.jar --asset build/WII-UU-Disc-Creator.jar --asset build/WII-UU-Reactions.jar \
               --write-manifest build/release-feed/version.json
           fi
 
@@ -262,7 +262,7 @@ jobs:
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" "dist/WII-UU-$VERSION.zip" build/release-feed/version.json \
               android/build/WII-UU-Android.apk android/build/android-update.json \
-              CHANGELOG.md build/WII-UU-Reactions.jar --target "$GITHUB_SHA" \
+              CHANGELOG.md build/WII-UU-Reactions.jar build/WII-UU-Disc-Creator.jar --target "$GITHUB_SHA" \
               --title "WII-UU $VERSION" --generate-notes "${flags[@]}"
           else
             # Repair incomplete old releases without replacing already published APKs.

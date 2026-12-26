@@ -7,7 +7,7 @@
 #   build/ChoccyMilk.jar    Choccy Milk on its own (choccy-app/, with the engine inside)
 set -euo pipefail
 cd "$(dirname "$0")"
-rm -rf build/classes build/engine build/choccy-classes build/cleanup-classes build/oem-classes build/java-rtc-resources build/crossmatcha-classes
+rm -rf build/classes build/engine build/choccy-classes build/cleanup-classes build/oem-classes build/disc-classes build/java-rtc-resources build/crossmatcha-classes
 mkdir -p build/classes build/engine build/choccy-classes build/crossmatcha-classes build/cleanup-classes
 python3 tools/build-version.py
 APP_VERSION="$(python3 -c 'import json; print(json.load(open("build/version.json"))["version"])')"
@@ -21,6 +21,11 @@ javac --release 17 -encoding UTF-8 -d build/oem-classes tools/oem/OemTool.java
 cp tools/oem/provision.sh build/oem-classes/oem/
 jar --create --file build/WII-UU-OEM-Creator.jar --main-class wiiuu.oem.OemTool -C build/oem-classes .
 echo "Built build/WII-UU-OEM-Creator.jar"
+# Disc Creator packages only the editor, authoring code and shared disc format.
+javac --release 17 -encoding UTF-8 -d build/disc-classes \
+  engine/src/wiiuu/core/{DiscManifest,GameSystem,Systems}.java tools/disc/{DiscTool,DiscAuthor}.java
+jar --create --file build/WII-UU-Disc-Creator.jar --main-class wiiuu.disc.DiscTool -C build/disc-classes .
+echo "Built build/WII-UU-Disc-Creator.jar"
 # the engine first, on its own: so it can't come to depend on either program
 find engine/src -name '*.java' > build/sources-engine.txt
 javac --release 17 -encoding UTF-8 -d build/engine @build/sources-engine.txt
