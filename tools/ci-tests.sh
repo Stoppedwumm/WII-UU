@@ -191,8 +191,10 @@ javac --release 17 -cp build/classes -d build/tests test/wiiuu/net/XboxCloudPadB
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.net.XboxCloudPadBridgeTest
 javac --release 17 -cp build/classes -d build/tests test/wiiuu/input/HomeVolumeTest.java
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.input.HomeVolumeTest
-javac --release 17 -cp build/classes -d build/tests test/wiiuu/core/DvdReaderTest.java
+javac --release 17 -cp build/classes:build/disc-classes -d build/tests test/wiiuu/core/DvdReaderTest.java test/wiiuu/disc/DiscAuthorTest.java test/wiiuu/ui/DiscCollectionPanelTest.java
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.core.DvdReaderTest
+java -Djava.awt.headless=true -cp build/disc-classes:build/tests wiiuu.disc.DiscAuthorTest
+java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.DiscCollectionPanelTest
 WIIUU_CI_COMMAND_11
     run_check "Test USB backup, factory reset and restore" bash -euo pipefail -s <<'WIIUU_CI_COMMAND_12'
 javac --release 17 -cp build/classes -d build/tests test/wiiuu/core/DemoDeviceTest.java

@@ -654,9 +654,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
             launcher.launchDisc(entry);
             return null;
         } catch (Launcher.LaunchException e) {
-            if (!e.accepted()) return e.getMessage();
-            view.showToast(e.getMessage());
-            return null;
+            return e.getMessage();
         }
     }
 

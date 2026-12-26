@@ -16,7 +16,7 @@ CHANNEL="$(python3 -c 'import json; print(json.load(open("build/version.json"))[
 NAME="WII-UU-$VERSION"
 rm -rf "dist/$NAME" "dist/$NAME.zip"
 mkdir -p "dist/$NAME"
-cp build/wiiuu.jar build/ChoccyMilk.jar build/CrossMatcha.jar build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar install.sh emulators.sh install.ps1 install.bat README.md CHANGELOG.md "dist/$NAME/"
+cp build/wiiuu.jar build/ChoccyMilk.jar build/CrossMatcha.jar build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar build/WII-UU-Disc-Creator.jar install.sh emulators.sh install.ps1 install.bat README.md CHANGELOG.md "dist/$NAME/"
 cp -r console "dist/$NAME/"
 chmod +x "dist/$NAME/install.sh" "dist/$NAME/emulators.sh" "dist/$NAME/console/wiiuu-console"
 (cd dist && zip -qr -X "$NAME.zip" "$NAME")
@@ -35,7 +35,7 @@ else
   DOWNLOAD=docs/beta/download
 fi
 mkdir -p "$DOWNLOAD"
-cp install.sh install.ps1 build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar "$DOWNLOAD/"
+cp install.sh install.ps1 build/WII-UU-Cleanup.jar build/WII-UU-OEM-Creator.jar build/WII-UU-Disc-Creator.jar "$DOWNLOAD/"
 cp "dist/$NAME.zip" "docs/download/$NAME.zip"
 cp "dist/$NAME.zip" "$DOWNLOAD/WII-UU-latest.zip"
 # the reactions editor on its own (it runs anywhere with Java 17+ and ffmpeg)
