@@ -58,6 +58,8 @@ In the WII-UU repository's **Settings → Secrets and variables → Actions** ad
 
 Set these after the tunnel is reachable. Default-branch beta builds and explicit version tags will upload to the archive before publishing their GitHub release. The uploaded update manifest points downloads at your archive. Without this variable, publishing continues through GitHub Releases.
 
+Disc Creator ships in the release ZIP and as a separate GitHub asset. An older archive can reject the separate JAR by name while still publishing the ZIP. To serve the JAR separately from the archive, update the archive installation before publishing the next build.
+
 No existing versions are imported automatically. To publish a prepared build manually, from the repository root:
 
 ```bash

@@ -117,3 +117,31 @@ test('CrossMatcha is published and downloadable as a standalone asset', async t 
   const list = await (await request('/api/releases')).json();
   assert.equal(list.releases[0].assets['CrossMatcha.jar'].sha256, hash(jar));
 });
+
+test('Disc Creator publishes to updated archives and unsupported optional names do not block the ZIP', async t => {
+  const live = await fixture(t);
+  const version = '3.0.2-beta.1';
+  const zip = path.join(live.dataDir, `WII-UU-${version}.zip`);
+  const disc = path.join(live.dataDir, 'WII-UU-Disc-Creator.jar');
+  const unsupported = path.join(live.dataDir, 'Unknown.jar');
+  await Promise.all([
+    fs.writeFile(zip, 'release zip'),
+    fs.writeFile(disc, 'disc creator'),
+    fs.writeFile(unsupported, 'other jar')
+  ]);
+  const input = {
+    url: live.url, token, manifest: { version, channel: 'beta', sha256: hash('release zip') }
+  };
+  await assert.rejects(publish({ ...input, assets: [zip, unsupported] }),
+    /Archive 400 for PUT .*\/Unknown\.jar: .*Unsupported asset name/);
+  assert.equal((await live.request('/beta/version.json')).status, 404);
+  const result = await publish({ ...input, assets: [zip], optionalAssets: [unsupported, disc] });
+  assert.equal(result.version, version);
+  const download = await live.request(`/releases/${version}/WII-UU-Disc-Creator.jar`);
+  assert.equal(download.status, 200);
+  assert.equal(await download.text(), 'disc creator');
+  assert.equal((await live.request(`/releases/${version}/Unknown.jar`)).status, 404);
+
+  await fs.writeFile(disc, 'different contents');
+  await assert.rejects(publish({ ...input, assets: [zip], optionalAssets: [disc] }), /Archive 409.*Disc-Creator\.jar/);
+});
