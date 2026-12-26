@@ -1129,8 +1129,7 @@ public final class GamepadServer {
     }
 
     private boolean videoPlaying() {
-        Game g = launcher.current();
-        return g != null && (wiiuu.core.OpenBased.handles(g) || wiiuu.core.Reactions.handles(g));
+        return Launcher.isVideo(launcher.current());
     }
 
     private int input(Client c, String body) {

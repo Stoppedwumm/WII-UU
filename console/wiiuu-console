@@ -165,6 +165,7 @@ install_packages() {
     if command -v apt-get >/dev/null; then want+=(xserver-xorg xserver-xorg-legacy); elif command -v pacman >/dev/null; then want+=(xorg-server); else want+=(xorg-x11-server-Xorg); fi
   fi
   command -v xset >/dev/null || { command -v apt-get >/dev/null && want+=(x11-xserver-utils) || want+=(xset); }
+  command -v udisksctl >/dev/null || want+=(udisks2)
   command -v openbox >/dev/null || want+=(openbox)
   command -v unclutter >/dev/null || { command -v apt-get >/dev/null && want+=(unclutter) || want+=(unclutter); }
   if [ "$DM" = none ]; then

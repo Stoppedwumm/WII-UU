@@ -42,5 +42,11 @@
     "name": "Choccy Milk",
     "description": "Open the Choccy Milk library and emulator inside the Wii-UU window, using the current profile.",
     "type": "embedded"
+  },
+  {
+    "id": "dvd-reader",
+    "name": "DVD Reader",
+    "description": "Play DVD videos and supported game discs, or browse ROMs from an optical drive.",
+    "type": "disc"
   }
 ]

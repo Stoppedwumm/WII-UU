@@ -267,6 +267,19 @@ Xbox Cloud Gaming and Choccy Milk apply the change to their own playback and dis
 the volume inside the player. Other games and plugins use the system volume. A plain
 **HOME** press takes effect on release.
 
+## DVD Reader
+
+Enable **DVD Reader** in **Settings → System → Plugin store**, insert a disc, and open
+**DVD Reader** from the bottom bar. A standalone DVD-Video disc plays in VLC or mpv.
+A mounted PlayStation 2 disc launches directly in PCSX2 on Windows or Linux.
+
+A data DVD can contain video files or a `ROMs` folder. Pick a game from the plugin to
+launch it with your usual emulator settings. Use folders such as `ROMs/ps1`,
+`ROMs/ps2`, or `ROMs/wii` for formats shared by several consoles.
+The games play from the disc. Choose **Scan disc** after swapping media.
+Windows, macOS and Linux support browsing mounted discs. Linux also tries to mount
+an inserted disc read-only when UDisks is available.
+
 ## OpenBased videos
 
 WII-UU can show the movies and episodes on an [OpenBased](https://github.com/Stoppedwumm/openbased)

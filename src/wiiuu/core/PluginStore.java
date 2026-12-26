@@ -24,6 +24,7 @@ public final class PluginStore {
         public boolean nativePlugin() { return type.equals("native"); }
         public boolean embeddedPlugin() { return type.equals("embedded"); }
         public boolean tvPlugin() { return type.equals("tv"); }
+        public boolean discPlugin() { return type.equals("disc"); }
         /** Reviewed external desktop companion; no WII-UU plugin runtime required. */
         public boolean externalPlugin() { return type.equals("external"); }
     }
@@ -62,14 +63,15 @@ public final class PluginStore {
                 boolean external = "external".equals(type);
                 boolean embedded = "embedded".equals(type);
                 boolean tv = "tv".equals(type);
+                boolean disc = "disc".equals(type);
                 if (!id.matches("[a-z0-9][a-z0-9-]{0,47}")
-                        || !((external || embedded || tv) ? script.isEmpty() : script.matches("[a-z0-9-]+\\.js"))
+                        || !((external || embedded || tv || disc) ? script.isEmpty() : script.matches("[a-z0-9-]+\\.js"))
                         || name.isBlank() || name.length() > 48 || entries.stream().anyMatch(e -> e.id().equals(id)))
                     throw new IOException("Invalid bundled plugin catalog entry");
                 // Only bundled integrations may use a dedicated launcher.
-                if (!List.of("web", "native", "external", "embedded", "tv").contains(type)
+                if (!List.of("web", "native", "external", "embedded", "tv", "disc").contains(type)
                         || external && !id.equals("xcloud") || embedded && !id.equals("choccy")
-                        || tv && !id.equals("youtube-tv"))
+                        || tv && !id.equals("youtube-tv") || disc && !id.equals("dvd-reader"))
                     throw new IOException("Unknown bundled plugin type");
                 if (!script.isEmpty()) resource("store/" + script);
                 entries.add(new Entry(id, name, java.util.Objects.toString(MiniJson.string(row.get("description")), ""), script, type));
@@ -296,7 +298,7 @@ public final class PluginStore {
                         report.accept("Open Xbox Cloud Gaming from the WII-UU dock to use its native login and catalog.");
                         return;
                     }
-                    if (entry.embeddedPlugin() || entry.nativePlugin() || entry.tvPlugin())
+                    if (entry.embeddedPlugin() || entry.nativePlugin() || entry.tvPlugin() || entry.discPlugin())
                         throw new IOException("Open this app from the WII-UU bottom bar");
                     Process process = startWindow(config, entry, runtime(config).toAbsolutePath().toString(), entry.id(),
                             config.userHome().toAbsolutePath().toString(), config.romBase().toAbsolutePath().toString());
