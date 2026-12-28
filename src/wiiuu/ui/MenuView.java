@@ -753,7 +753,9 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     // ---- first boot: fast-cut intro, then the setup guide ------------------------------------
 
-    private FirstBootIntro intro;
+    private Intro intro;
+    /** the next intro is 3.0.0's own, not the first boot's trailer */
+    private boolean returnPending;
     private boolean introPending;
     private volatile BufferedImage[] introShots;
     private volatile short[] introJingle;
@@ -767,6 +769,24 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         updateMusic();
         repaint();
         makeIntroBeat();     // first, before the start-up animation gets going (it doesn't depend on the pictures)
+    }
+
+    /** This version's own opening, if it has one that hasn't been seen: once, after installing or updating. */
+    public boolean startReturnIntro(String version, boolean guide) {
+        if (!ReturnIntro.due(version, config)) return false;
+        introPending = returnPending = true;
+        guidePending |= guide;
+        updateMusic();
+        repaint();
+        Thread t = new Thread(() -> introJingle = ReturnIntro.score(), "intro-score");
+        t.setDaemon(true);
+        t.start();
+        return true;
+    }
+
+    /** An intro is about to play or playing. */
+    public boolean introShowing() {
+        return introPending || intro != null;
     }
 
     private void makeIntroBeat() {
@@ -806,17 +826,25 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
 
     /** Advances the intro; true while it owns the screen (the menu then does nothing else). */
     private boolean tickIntro() {
-        if (introPending && !shotsStarted && getWidth() > 0 && isShowing()) {
+        if (introPending && !returnPending && !shotsStarted && getWidth() > 0 && isShowing()) {
             shotsStarted = true;
             renderIntroShots(getWidth(), getHeight());
         }
         if (introPending && !booting) {
             if (bootEndedAt == 0) bootEndedAt = System.currentTimeMillis();
             // wait for the menu pictures and the beat, but never long
-            if (introShots == null && System.currentTimeMillis() - bootEndedAt < 4000) return false;
+            if ((returnPending ? introJingle : introShots) == null && System.currentTimeMillis() - bootEndedAt < 4000) return false;
             introPending = false;
-            intro = new FirstBootIntro(introShots != null ? introShots : new BufferedImage[4], gameCount());
-            if (!guidePending) intro.tagline("Have fun playing.");
+            if (returnPending) {
+                intro = new ReturnIntro();
+                config.set(ReturnIntro.SEEN, "true");
+                config.save();
+            } else {
+                FirstBootIntro trailer = new FirstBootIntro(introShots != null ? introShots : new BufferedImage[4], gameCount());
+                if (!guidePending) trailer.tagline("Have fun playing.");
+                intro = trailer;
+            }
+            introDiv = introFrames = 0;
             short[] beat = introJingle;
             if (beat != null) MenuAudio.get().play(beat, 0.9f);
         }
@@ -825,6 +853,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             intro = null;
             introShots = null;
             introBuf = null;
+            if (returnPending) introJingle = null;          // the trailer has its own
+            returnPending = false;
             updateMusic();
             repaint();
             return false;
@@ -3099,7 +3129,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
      * enlarging costs more than drawing the frame); the fast cuts hide the coarser pixels.
      */
     private void paintIntro(Graphics2D g, int w, int h) {
-        if (introDiv == 0) introDiv = Math.max(1, (int) Math.ceil(w / 960.0));
+        if (introDiv == 0) introDiv = Math.max(1, (int) Math.ceil(w / (intro.cinematic() ? 1920.0 : 960.0)));
         int bw = Math.max(1, (w + introDiv - 1) / introDiv), bh = Math.max(1, (h + introDiv - 1) / introDiv);
         if (introBuf == null || introBuf.getWidth() != bw || introBuf.getHeight() != bh) {
             introBuf = gc != null ? gc.createCompatibleImage(bw, bh) : new BufferedImage(bw, bh, BufferedImage.TYPE_INT_RGB);
@@ -3109,7 +3139,8 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         intro.paint(b, bw, bh);
         b.dispose();
         double ms = (System.nanoTime() - start) / 1e6;
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, intro.cinematic()
+                ? RenderingHints.VALUE_INTERPOLATION_BILINEAR : RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.drawImage(introBuf, 0, 0, bw * introDiv, bh * introDiv, null);
         // drawing it (not the enlarging, which costs the same at any size) still slow: smaller, down to 640 wide
         introMs = introFrames == 0 ? ms : introMs * 0.8 + ms * 0.2;

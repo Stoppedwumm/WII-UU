@@ -48,7 +48,7 @@ import wiiuu.ui.VolumeOverlay;
 /** WII-UU: a Wii U styled emulator launcher with a phone-as-GamePad web server. */
 public final class Main implements MenuView.Actions, GamepadServer.Host, Launcher.Listener {
     /** Canonical target release. Build scripts and legacy version checks read this declaration. */
-    public static final String VERSION = "2.2.6";
+    public static final String VERSION = "3.0.0";
     /** Exact installed version, including beta/run identity from the packaged metadata. */
     public static final String BUILD_VERSION = wiiuu.core.BuildInfo.version();
 
@@ -392,9 +392,12 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
             SwingUtilities.invokeLater(app::openSettings);
             return;
         }
+        // 3.0.0's own opening, once, after installing it or updating to it; the setup guide follows on a first boot
+        boolean intros = !noIntro && config.getBool("ui.firstBootIntro", true), guide = guideAsked || (firstRun && !appliance);
+        if (intros && !appliance && app.view.startReturnIntro(BUILD_VERSION, guide)) guide = false;
         // the first boot (or a restart into the guide): the fast-cut intro, then the setup guide
-        if ((guideAsked || (firstRun && !appliance)) && !noIntro && config.getBool("ui.firstBootIntro", true)) SwingUtilities.invokeLater(app.view::startFirstBoot);
-        else if (guideAsked || (firstRun && !appliance)) SwingUtilities.invokeLater(app.view::startGuide);
+        if (guide && intros) SwingUtilities.invokeLater(app.view::startFirstBoot);
+        else if (guide) SwingUtilities.invokeLater(app.view::startGuide);
         app.library.addListener(s -> SwingUtilities.invokeLater(() -> app.view.setSnapshot(s)));
         // new games without covers: look for some (wiiuu --scrape, or Settings > Games, does it on request)
         app.library.addListener(s -> {
@@ -1223,7 +1226,7 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         // after the start-up animation and the setup guide (--setup), so it doesn't cover them
         javax.swing.Timer wait = new javax.swing.Timer(500, null);
         wait.addActionListener(e -> {
-            if (view.isBooting() || view.guideShowing()) return;
+            if (view.isBooting() || view.introShowing() || view.guideShowing()) return;
             wait.stop();
             if (!config.getBool("ui.whatsNew", true)) {
                 view.showToast("Updated to WII-UU " + BUILD_VERSION + " - what's new: Settings (F1) > System");

@@ -32,7 +32,7 @@ import wiiuu.core.Systems;
  * a white flash hides each cut. Sizes follow the frame's height: MenuView draws it smaller than the
  * screen and enlarges it.
  */
-final class FirstBootIntro {
+final class FirstBootIntro implements Intro {
     static final double BPM = 128, BEAT = 60.0 / BPM;
 
     /** What a cut shows. */
@@ -103,11 +103,13 @@ final class FirstBootIntro {
         return (System.nanoTime() - started) / 1e9;
     }
 
-    boolean done() {
+    @Override
+    public boolean done() {
         return skipped || seconds() >= length;
     }
 
-    void skip() {
+    @Override
+    public void skip() {
         skipped = true;
     }
 
@@ -117,7 +119,8 @@ final class FirstBootIntro {
 
     // ---- painting ---------------------------------------------------------------------------------
 
-    void paint(Graphics2D g0, int w, int h) {
+    @Override
+    public void paint(Graphics2D g0, int w, int h) {
         Graphics2D g = (Graphics2D) g0.create();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
