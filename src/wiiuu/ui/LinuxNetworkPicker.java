@@ -359,10 +359,10 @@ final class LinuxNetworkPicker {
         float u = Math.max(.65f, Math.min(w / 1100f, h / 720f));
         float bw = Math.min(w * .9f, 940 * u), bh = Math.min(h * .9f, 640 * u);
         float x = (w - bw) / 2, y = (h - bh) / 2, pad = 32 * u;
+        RoundRectangle2D card = new RoundRectangle2D.Float(x, y, bw, bh, 25 * u, 25 * u);
+        MenuView.shadow(g, card, Math.round(8 * u));
         g.setColor(MenuView.CARD);
-        g.fill(new RoundRectangle2D.Float(x, y, bw, bh, 25 * u, 25 * u));
-        g.setColor(MenuView.ACCENT);
-        g.fill(new RoundRectangle2D.Float(x, y, bw, 6 * u, 6 * u, 6 * u));
+        g.fill(card);
         g.setColor(MenuView.TEXT);
         g.setFont(MenuView.font(Font.BOLD, 32 * u));
         g.drawString(preview ? "Wi-Fi picker preview" : "Choose a Wi-Fi network", x + pad, y + 58 * u);
@@ -387,19 +387,19 @@ final class LinuxNetworkPicker {
             Rectangle2D rect = new Rectangle2D.Float(x + pad, yy, w - 2 * pad, row - 5 * u);
             hits.put(index, rect);
             boolean active = focus == index;
-            g.setColor(active ? MenuView.ACCENT : MenuView.dark ? new Color(255,255,255,17) : new Color(0,0,0,11));
+            g.setColor(active ? MenuView.ACCENT : MenuView.button());
             g.fill(new RoundRectangle2D.Float((float) rect.getX(), (float) rect.getY(),
-                    (float) rect.getWidth(), (float) rect.getHeight(), 13 * u, 13 * u));
+                    (float) rect.getWidth(), (float) rect.getHeight(), (float) rect.getHeight(), (float) rect.getHeight()));
             g.setColor(active ? Color.WHITE : MenuView.TEXT);
             g.setFont(MenuView.font(Font.BOLD, 19 * u));
             String label = index == networks.size() ? "Refresh" : index == networks.size() + 1 ? "Back"
                     : networks.get(index).ssid();
-            g.drawString(trim(g, label, w * .57f), x + pad + 15 * u, yy + row * .60f);
+            g.drawString(trim(g, label, w * .57f), x + pad + 22 * u, yy + row * .60f);
             if (index < networks.size()) {
                 Network n = networks.get(index);
                 String info = n.connected() ? "Connected" : n.signal() + "%  " + (n.secured() ? "Secured" : "Open");
                 g.setFont(MenuView.font(Font.PLAIN, 15 * u));
-                g.drawString(info, x + w - pad - 15 * u - g.getFontMetrics().stringWidth(info),
+                g.drawString(info, x + w - pad - 22 * u - g.getFontMetrics().stringWidth(info),
                         yy + row * .60f);
             }
         }
@@ -410,7 +410,7 @@ final class LinuxNetworkPicker {
 
     private void drawKeyboard(Graphics2D g, float x, float y, float w, float h, float u) {
         float pad = 32 * u, top = y + 135 * u;
-        g.setColor(MenuView.dark ? new Color(255,255,255,20) : new Color(0,0,0,13));
+        g.setColor(MenuView.button());
         g.fill(new RoundRectangle2D.Float(x + pad, top, w - 2 * pad, 54 * u, 12 * u, 12 * u));
         g.setColor(MenuView.TEXT);
         g.setFont(MenuView.font(Font.BOLD, 24 * u));
@@ -426,7 +426,7 @@ final class LinuxNetworkPicker {
                 Rectangle2D rect = new Rectangle2D.Float(xx + 3 * u, yy + 3 * u, keyW - 6 * u, keyH - 6 * u);
                 hits.put(r == 4 ? 40 + c : 10 * r + c, rect);
                 boolean active = keyRow == r && keyCol == c;
-                g.setColor(active ? MenuView.ACCENT : MenuView.dark ? new Color(255,255,255,20) : new Color(0,0,0,12));
+                g.setColor(active ? MenuView.ACCENT : MenuView.button());
                 g.fill(new RoundRectangle2D.Float((float) rect.getX(), (float) rect.getY(),
                         (float) rect.getWidth(), (float) rect.getHeight(), 10 * u, 10 * u));
                 String label = r == 4 ? COMMANDS[c] : String.valueOf(grid[r].charAt(c));

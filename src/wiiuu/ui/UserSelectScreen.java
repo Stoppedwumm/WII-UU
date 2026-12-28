@@ -4,6 +4,7 @@ import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -13,6 +14,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,9 +39,9 @@ import wiiuu.input.InputRouter;
  * menu are initialized until a profile is explicitly selected. This screen is NOT a modal dialog.
  */
 public final class UserSelectScreen extends JPanel implements InputRouter.MenuActions {
-    private static final Color WHITE = new Color(245, 247, 253);
-    private static final Color MUTED = new Color(163, 179, 204);
-    private static final Color ACCENT = new Color(91, 204, 222);
+    /** Avatar colours, from the same family as the menu's console tiles. */
+    private static final Color[] AVATARS = {new Color(0xE60012), new Color(0x5B4A9E), new Color(0x1E9E3E),
+            new Color(0x0096C7), new Color(0xE8862A), new Color(0x7A66C8), new Color(0xC2417C), new Color(0x2F6FBF)};
     private static final int CARDS_PER_PAGE = 4;
 
     private final List<Config.Users.Profile> users;
@@ -114,6 +117,7 @@ public final class UserSelectScreen extends JPanel implements InputRouter.MenuAc
         CountDownLatch resolved = new CountDownLatch(1);
         AtomicReference<String> selectedId = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
+            MenuView.applyConfiguredTheme(new Config(home));   // the look of whoever played last
             JFrame window = new JFrame("WII-UU · Choose a user");
             Runnable quit = () -> {
                 window.dispose();
@@ -220,53 +224,39 @@ public final class UserSelectScreen extends JPanel implements InputRouter.MenuAc
         Graphics2D g = (Graphics2D) graphics.create();
         try {
             int w = getWidth(), h = getHeight();
+            float u = Math.max(0.6f, Math.min(w / 1280f, h / 720f));
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setPaint(new GradientPaint(0, 0, new Color(24, 38, 64), w, h, new Color(9, 17, 30)));
-            g.fillRect(0, 0, w, h);
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            MenuView.paintBackdrop(g, w, h);
 
-            g.setColor(ACCENT);
-            g.fillRoundRect(w / 2 - 94, Math.max(30, h / 7 - 26), 188, 5, 5, 5);
-            g.setFont(new Font("SansSerif", Font.BOLD, 44));
-            center(g, "WII-UU", w / 2, h / 7 + 35, WHITE);
-            g.setFont(new Font("SansSerif", Font.BOLD, 30));
-            center(g, "Who's playing?", w / 2, h / 7 + 91, WHITE);
-            g.setFont(new Font("SansSerif", Font.PLAIN, 16));
-            center(g, "Select a user to start WII-UU", w / 2, h / 7 + 120, MUTED);
+            // the menu's logo pill, then the question
+            g.setFont(MenuView.font(Font.BOLD, 25 * u));
+            FontMetrics logo = g.getFontMetrics();
+            float logoW = logo.stringWidth("WII-UU"), pillH = 50 * u, pillW = logoW + 52 * u;
+            RoundRectangle2D pill = new RoundRectangle2D.Float((w - pillW) / 2, 58 * u, pillW, pillH, pillH, pillH);
+            MenuView.shadow(g, pill, Math.round(4 * u));
+            g.setColor(MenuView.CARD);
+            g.fill(pill);
+            float logoY = 58 * u + pillH / 2 + (logo.getAscent() - logo.getDescent()) / 2f;
+            g.setColor(MenuView.TEXT);
+            g.drawString("WII-", (w - logoW) / 2, logoY);
+            g.setColor(MenuView.ACCENT);
+            g.drawString("UU", (w - logoW) / 2 + logo.stringWidth("WII-"), logoY);
+            g.setFont(MenuView.font(Font.BOLD, 40 * u));
+            center(g, "Who's playing?", w / 2f, 186 * u, MenuView.TEXT);
+            g.setFont(MenuView.font(Font.PLAIN, 18 * u));
+            center(g, "Choose a user to start WII-UU", w / 2f, 218 * u, MenuView.TEXT_DIM);
 
             int start = (selected / CARDS_PER_PAGE) * CARDS_PER_PAGE;
             int count = Math.min(CARDS_PER_PAGE, users.size() - start);
-            int spacing = 18;
-            int cardWidth = Math.max(126, Math.min(228, (w - 112 - spacing * (count - 1)) / count));
-            int cardHeight = Math.max(160, Math.min(228, h / 3));
+            int spacing = Math.round(26 * u), cardWidth = Math.round(216 * u), cardHeight = Math.round(236 * u);
             int startX = (w - count * cardWidth - (count - 1) * spacing) / 2;
-            int top = Math.max(h / 2 - 44, h / 7 + 145);
+            int top = Math.round(270 * u) + Math.round((h - 720 * u) / 2);
             cardBounds.clear();
-            for (int i = 0; i < count && start + i < users.size(); i++) {
-                Config.Users.Profile user = users.get(start + i);
-                int x = startX + i * (cardWidth + spacing);
-                Rectangle tile = new Rectangle(x, top, cardWidth, cardHeight);
+            for (int i = 0; i < count; i++) {
+                Rectangle tile = new Rectangle(startX + i * (cardWidth + spacing), top, cardWidth, cardHeight);
                 cardBounds.add(tile);
-                boolean active = !quitFocused && start + i == selected;
-                g.setColor(active ? new Color(42, 82, 112) : new Color(32, 44, 64));
-                g.fillRoundRect(x, top, cardWidth, cardHeight, 24, 24);
-                g.setStroke(new BasicStroke(active ? 3f : 1.5f));
-                g.setColor(active ? ACCENT : new Color(72, 91, 116));
-                g.drawRoundRect(x, top, cardWidth, cardHeight, 24, 24);
-
-                int centerX = x + cardWidth / 2, iconY = top + Math.max(51, cardHeight / 3);
-                int avatarSize = Math.max(62, Math.min(86, cardHeight / 2 - 6));
-                g.setColor(new Color(74 + Math.floorMod(user.id().hashCode(), 35),
-                        110 + Math.floorMod(user.id().hashCode() >>> 8, 30), 161));
-                g.fillOval(centerX - avatarSize / 2, iconY - avatarSize / 2, avatarSize, avatarSize);
-                String initial = user.name().substring(0, 1).toUpperCase(java.util.Locale.ROOT);
-                g.setFont(new Font("SansSerif", Font.BOLD, 38));
-                center(g, initial, centerX, iconY + 13, WHITE);
-                g.setFont(new Font("SansSerif", Font.BOLD, 19));
-                center(g, shorten(g, user.name(), cardWidth - 20), centerX, top + cardHeight - 41, WHITE);
-                if (active) {
-                    g.setFont(new Font("SansSerif", Font.PLAIN, 13));
-                    center(g, "Press A to start", centerX, top + cardHeight - 17, ACCENT);
-                }
+                paintUser(g, users.get(start + i), tile, !quitFocused && start + i == selected, u);
             }
 
             previousPageBounds = new Rectangle();
@@ -274,48 +264,77 @@ public final class UserSelectScreen extends JPanel implements InputRouter.MenuAc
             if (users.size() > CARDS_PER_PAGE) {
                 int page = selected / CARDS_PER_PAGE;
                 int lastPage = (users.size() - 1) / CARDS_PER_PAGE;
-                int pageY = top + cardHeight + 9;
-                int navWidth = 120, navHeight = 40;
-                previousPageBounds = new Rectangle(w / 2 - 245, pageY, navWidth, navHeight);
-                nextPageBounds = new Rectangle(w / 2 + 125, pageY, navWidth, navHeight);
-                paintPageButton(g, previousPageBounds, "Previous", page > 0);
-                paintPageButton(g, nextPageBounds, "Next", page < lastPage);
-                g.setFont(new Font("SansSerif", Font.PLAIN, 14));
+                int navWidth = Math.round(120 * u), navHeight = Math.round(40 * u);
+                int pageY = top + cardHeight + Math.round(24 * u);
+                previousPageBounds = new Rectangle(w / 2 - Math.round(245 * u), pageY, navWidth, navHeight);
+                nextPageBounds = new Rectangle(w / 2 + Math.round(125 * u), pageY, navWidth, navHeight);
+                paintButton(g, previousPageBounds, "Previous", false, page > 0, u);
+                paintButton(g, nextPageBounds, "Next", false, page < lastPage, u);
+                g.setFont(MenuView.font(Font.PLAIN, 16 * u));
                 center(g, "Page " + (page + 1) + " / " + (lastPage + 1),
-                        w / 2, pageY + 25, MUTED);
+                        w / 2f, pageY + navHeight / 2f + 6 * u, MenuView.TEXT_DIM);
             }
-            int quitWidth = 172, quitHeight = 45, quitY = h - 82;
-            quitBounds = new Rectangle(w / 2 - quitWidth / 2, quitY, quitWidth, quitHeight);
-            g.setColor(quitFocused ? new Color(55, 81, 111) : new Color(27, 39, 57));
-            g.fillRoundRect(quitBounds.x, quitY, quitWidth, quitHeight, 18, 18);
-            g.setColor(quitFocused ? ACCENT : new Color(89, 108, 132));
-            g.setStroke(new BasicStroke(quitFocused ? 3 : 1));
-            g.drawRoundRect(quitBounds.x, quitY, quitWidth, quitHeight, 18, 18);
-            g.setFont(new Font("SansSerif", Font.BOLD, 16));
-            center(g, "1".equals(System.getenv("WIIUU_CONSOLE")) ? "Shut Down" : "Quit",
-                    w / 2, quitY + 29, WHITE);
-            g.setFont(new Font("SansSerif", Font.PLAIN, 14));
-            center(g, "D-pad / Stick  ·  A Select  ·  B Back  ·  Mouse & keyboard",
-                    w / 2, h - 17, MUTED);
+            int quitWidth = Math.round(190 * u), quitHeight = Math.round(48 * u);
+            quitBounds = new Rectangle((w - quitWidth) / 2, h - Math.round(100 * u), quitWidth, quitHeight);
+            paintButton(g, quitBounds, "1".equals(System.getenv("WIIUU_CONSOLE")) ? "Shut Down" : "Quit",
+                    quitFocused, true, u);
+            g.setFont(MenuView.font(Font.PLAIN, 14 * u));
+            center(g, "D-pad / Stick: Move     A: Select     B: Back", w / 2f, h - 20 * u, MenuView.TEXT_DIM);
         } finally {
             g.dispose();
         }
     }
 
-    private static void paintPageButton(Graphics2D g, Rectangle bounds, String label, boolean enabled) {
-        g.setColor(enabled ? new Color(42, 82, 112) : new Color(27, 39, 57));
-        g.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 15, 15);
-        g.setStroke(new BasicStroke(1.5f));
-        g.setColor(enabled ? ACCENT : new Color(64, 78, 99));
-        g.drawRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 15, 15);
-        g.setFont(new Font("SansSerif", Font.BOLD, 15));
-        center(g, label, bounds.x + bounds.width / 2, bounds.y + 26,
-                enabled ? WHITE : MUTED);
+    /** One user, drawn like a tile of the menu: a white card, the menu's cursor around the chosen one. */
+    private static void paintUser(Graphics2D g, Config.Users.Profile user, Rectangle r, boolean active, float u) {
+        float arc = 26 * u;
+        RoundRectangle2D card = new RoundRectangle2D.Float(r.x, r.y, r.width, r.height, arc, arc);
+        MenuView.shadow(g, card, Math.round((active ? 9 : 5) * u));
+        g.setColor(MenuView.CARD);
+        g.fill(card);
+        if (active) {
+            float gap = 5 * u;
+            g.setColor(MenuView.ACCENT);
+            g.setStroke(new BasicStroke(4 * u));
+            g.draw(new RoundRectangle2D.Float(r.x - gap, r.y - gap, r.width + 2 * gap, r.height + 2 * gap,
+                    arc + 2 * gap, arc + 2 * gap));
+        }
+        float centerX = r.x + r.width / 2f, size = 104 * u, y = r.y + 30 * u;
+        Color own = AVATARS[Math.floorMod(user.id().hashCode(), AVATARS.length)];
+        g.setPaint(new GradientPaint(0, y, mix(own, Color.WHITE, 0.22f), 0, y + size, own));
+        g.fill(new Ellipse2D.Float(centerX - size / 2, y, size, size));
+        g.setFont(MenuView.font(Font.BOLD, 46 * u));
+        FontMetrics fm = g.getFontMetrics();
+        String initial = new String(Character.toChars(user.name().codePointAt(0))).toUpperCase(java.util.Locale.ROOT);
+        center(g, initial, centerX, y + size / 2 + (fm.getAscent() - fm.getDescent()) / 2f, Color.WHITE);
+        g.setFont(MenuView.font(Font.BOLD, 20 * u));
+        center(g, shorten(g, user.name(), Math.round(r.width - 28 * u)), centerX, r.y + 172 * u, MenuView.TEXT);
+        if (active) {
+            g.setFont(MenuView.font(Font.BOLD, 15 * u));
+            center(g, "Press A to start", centerX, r.y + 203 * u, MenuView.ACCENT);
+        }
     }
 
-    private static void center(Graphics2D g, String text, int x, int baseline, Color color) {
+    private static void paintButton(Graphics2D g, Rectangle r, String label, boolean focused, boolean enabled, float u) {
+        RoundRectangle2D pill = new RoundRectangle2D.Float(r.x, r.y, r.width, r.height, r.height, r.height);
+        if (enabled) MenuView.shadow(g, pill, Math.round(3 * u));
+        g.setColor(focused ? MenuView.ACCENT : enabled ? MenuView.CARD : MenuView.button());
+        g.fill(pill);
+        g.setFont(MenuView.font(Font.BOLD, 17 * u));
+        FontMetrics fm = g.getFontMetrics();
+        center(g, label, r.x + r.width / 2f, r.y + r.height / 2f + (fm.getAscent() - fm.getDescent()) / 2f,
+                focused ? Color.WHITE : enabled ? MenuView.TEXT : MenuView.TEXT_DIM);
+    }
+
+    private static Color mix(Color a, Color b, float t) {
+        return new Color(Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
+                Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
+                Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));
+    }
+
+    private static void center(Graphics2D g, String text, float x, float baseline, Color color) {
         g.setColor(color);
-        g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2, baseline);
+        g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2f, baseline);
     }
 
     private static String shorten(Graphics2D g, String text, int width) {

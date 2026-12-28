@@ -40,6 +40,9 @@ public final class Config {
 
     public String userId() { return userId; }
 
+    /** Set for each user once they have seen 3.0.0's opening (the spelling is intended: it's in saved settings). */
+    public static final String GRAPHIC_REVOLUTION = "the-graphic-revolutuon";
+
     /** Global device keys remain shared; profile preferences and credentials never fall back to another user. */
     private static boolean personal(String key) {
         if (key.startsWith("ui.")) return !key.equals("ui.setupDone")
@@ -48,7 +51,8 @@ public final class Config {
                 || key.startsWith("input.") || key.startsWith("keys.")
                 || key.startsWith("choccy.") || key.startsWith("retroarch.")
                 || key.startsWith("scraper.ss.") || key.startsWith("plugins.")
-                || key.startsWith("plugin.") || key.startsWith("favorites.");
+                || key.startsWith("plugin.") || key.startsWith("favorites.")
+                || key.equals(GRAPHIC_REVOLUTION);
     }
 
     public static Path defaultHome() {

@@ -7,12 +7,7 @@
 <title>OEM and Disc Creator · WII-UU Support</title>
 <link rel="icon" href="../../icon.png">
 <link rel="stylesheet" href="../support.css">
-<style>
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: .65rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-  thead { background: var(--card); }
-  @media (max-width: 36rem) { th, td { padding: .45rem .3rem; overflow-wrap: anywhere; } }
-</style>
+<script src="../support.js"></script>
 </head>
 <body>
 <header>
@@ -33,13 +28,13 @@
 
   <h2 id="oem">OEM Creator</h2>
   <p>Choose a WII-UU release ZIP, enter the console model and account settings, and select the content to ship. OEM Creator writes a deployment JAR that provisions compatible Linux targets over SSH.</p>
-  <p><a href="../../download/WII-UU-OEM-Creator.jar">Download WII-UU-OEM-Creator.jar</a></p>
+  <p><a class="btn" href="../../download/WII-UU-OEM-Creator.jar">⤓ WII-UU-OEM-Creator.jar</a></p>
   <pre><code>java -jar WII-UU-OEM-Creator.jar</code></pre>
   <p>Check target requirements, account migration and first-boot testing before deploying. <a href="../oem/#fleet">Read the full OEM deployment guide</a>.</p>
 
   <h2 id="disc">Disc Creator</h2>
   <p>Open the standalone editor and add the ROMs and media you want on the disc.</p>
-  <p><a href="../../beta/download/WII-UU-Disc-Creator.jar">Download WII-UU-Disc-Creator.jar from the beta channel</a></p>
+  <p><a class="btn" href="../../beta/download/WII-UU-Disc-Creator.jar">⤓ WII-UU-Disc-Creator.jar from the beta channel</a></p>
   <pre><code>java -jar WII-UU-Disc-Creator.jar</code></pre>
   <ol>
     <li>Enter the disc title, creator and collection notes. Select optional cover art, a video intro, and a default audio or MIDI theme.</li>
@@ -49,14 +44,14 @@
   </ol>
 
   <h2>ISO and burn requirements</h2>
-  <table>
+  <div class="tablewrap"><table>
     <thead><tr><th scope="col">Operating system</th><th scope="col">Create ISO</th><th scope="col">Burn ISO</th></tr></thead>
     <tbody>
       <tr><th scope="row">Linux</th><td><code>xorriso</code></td><td><code>growisofs</code> from <code>dvd+rw-tools</code></td></tr>
       <tr><th scope="row">macOS</th><td>Built-in <code>hdiutil</code></td><td>Built-in <code>hdiutil</code> and a DVD writer</td></tr>
       <tr><th scope="row">Windows</th><td>Oscdimg from the Windows ADK on PATH</td><td>Windows Disc Image Burner</td></tr>
     </tbody>
-  </table>
+  </table></div>
 
   <h2>Play the collection</h2>
   <p>In a compatible Wii-UU build, activate <strong>DVD Reader</strong> in <strong>Settings → System → Plugin store</strong>. Insert the disc and open DVD Reader from the bottom bar. The optional intro plays when the collection opens. Use <strong>Disc info</strong> to read the notes or select a game to hear its theme and launch it.</p>

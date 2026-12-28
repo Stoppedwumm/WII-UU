@@ -144,16 +144,25 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         g.setColor(color);
         g.fill(new RoundRectangle2D.Float(x, y, w, h, r, r));
     }
+    /** The white panel a dialog sits on, with the menu's soft shadow. */
+    private static void panel(Graphics2D g, float x, float y, float w, float h, float u) {
+        MenuView.shadow(g, new RoundRectangle2D.Float(x, y, w, h, 24*u, 24*u), Math.max(1, Math.round(6*u)));
+        rounded(g, x, y, w, h, 24*u, MenuView.CARD);
+    }
+    /** Whether buttons are being drawn on a panel instead of straight on the background. */
+    private boolean onCard;
+
     private void action(Graphics2D g, float x, float y, float w, float h,
                         String title, Runnable onClick, float u, boolean primary) {
         int index = hits.size();
         boolean selected = selectedFocus() == index;
-        Color bg = primary ? MenuView.ACCENT : MenuView.CARD;
-        rounded(g, x, y, w, h, 16*u, bg);
+        // on the background a button is a white pill with a shadow, on a card a quiet grey one
+        if (!onCard) MenuView.shadow(g, new RoundRectangle2D.Float(x, y, w, h, h, h), Math.max(1, Math.round(3*u)));
+        rounded(g, x, y, w, h, h, primary ? MenuView.ACCENT : onCard ? MenuView.button() : MenuView.CARD);
         if (selected) {
             g.setColor(MenuView.ACCENT);
             g.setStroke(new BasicStroke(3*u));
-            g.draw(new RoundRectangle2D.Float(x-3*u,y-3*u,w+6*u,h+6*u,18*u,18*u));
+            g.draw(new RoundRectangle2D.Float(x-4*u,y-4*u,w+8*u,h+8*u,h+8*u,h+8*u));
         }
         g.setFont(MenuView.font(Font.BOLD, 15*u));
         g.setColor(primary ? Color.WHITE : MenuView.TEXT);
@@ -162,24 +171,26 @@ final class XboxCloudNativeScreen implements AutoCloseable {
     }
     private void card(Graphics2D g, float x, float y, float w, float h, Game game, float u, int index) {
         boolean selected = hits.size() == selectedFocus();
+        MenuView.shadow(g, new RoundRectangle2D.Float(x, y, w, h, 20*u, 20*u), Math.max(1, Math.round(5*u)));
         rounded(g, x, y, w, h, 20*u, MenuView.CARD);
-        rounded(g, x+12*u,y+12*u,w-24*u,Math.max(40*u,h*0.47f),14*u,
-                selected ? MenuView.ACCENT : MenuView.dark ? new Color(47, 61, 80) : new Color(215,228,240));
+        float art=Math.max(40*u,Math.min(h*0.64f,h-84*u));   // the rest is the title and the buttons' line
+        rounded(g, x+12*u,y+12*u,w-24*u,art,14*u,
+                selected ? MenuView.ACCENT : MenuView.button());
         BufferedImage cover = cover(game);
         if (cover != null) {
-            float availableW=w-34*u, availableH=Math.max(32*u,h*0.47f-14*u);
+            float availableW=w-34*u, availableH=Math.max(32*u,art-14*u);
             float scale=Math.min(availableW/cover.getWidth(),availableH/cover.getHeight());
             int imageW=Math.max(1,Math.round(cover.getWidth()*scale));
             int imageH=Math.max(1,Math.round(cover.getHeight()*scale));
-            g.drawImage(cover,Math.round(x+(w-imageW)/2f),Math.round(y+12*u+(availableH-imageH)/2f),imageW,imageH,null);
+            g.drawImage(cover,Math.round(x+(w-imageW)/2f),Math.round(y+12*u+(art-imageH)/2f),imageW,imageH,null);
         } else {
             g.setColor(selected ? Color.WHITE : MenuView.TEXT);
             g.setFont(MenuView.font(Font.BOLD, 32*u));
             String initials = game.name().isBlank() ? "?" : game.name().trim().substring(0,1).toUpperCase(Locale.ROOT);
-            center(g, initials, x+w/2f, y+Math.max(40*u,h*0.47f)*0.65f + 12*u);
+            center(g, initials, x+w/2f, y+12*u+art/2f+g.getFontMetrics().getAscent()*0.36f);
         }
         g.setFont(MenuView.font(Font.BOLD, 17*u)); g.setColor(MenuView.TEXT);
-        center(g, shortened(g, game.name(),w-24*u), x+w/2f, y+Math.max(40*u,h*0.47f)+43*u);
+        center(g, shortened(g, game.name(),w-24*u), x+w/2f, y+art+38*u);
         g.setFont(MenuView.font(Font.PLAIN, 12*u));g.setColor(MenuView.TEXT_DIM);
         center(g, "A  Play   X  Pin", x+w/2f, y+h-16*u);
         if (selected) {
@@ -191,7 +202,7 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         // The star is also pointer/touch accessible. Draw and register it
         // after the card, so the smaller hit target wins on mouse clicks.
         float star=30*u, sx=x+w-star-10*u, sy=y+10*u;
-        rounded(g,sx,sy,star,star,star/2,MenuView.CARD);
+        rounded(g,sx,sy,star,star,star,MenuView.CARD);
         g.setColor(favorites.contains(game.id()) ? MenuView.ACCENT : MenuView.TEXT_DIM);
         g.setFont(MenuView.font(Font.BOLD,20*u));
         center(g,favorites.contains(game.id()) ? "★" : "☆",sx+star/2,sy+star*0.74f);
@@ -202,22 +213,14 @@ final class XboxCloudNativeScreen implements AutoCloseable {
     void paint(Graphics2D g, int width, int height) {
         float u = Math.max(0.54f,Math.min(width/1200f,height/760f));
         float pad = 32*u, titleY = 64*u, header = 130*u;
-        g.setPaint(new GradientPaint(0,0,MenuView.bgTop(),0,height,MenuView.bgBottom()));
-        g.fillRect(0,0,width,height);
-        // A restrained version of the WII-UU menu's rounded shelf geometry.
-        g.setColor(new Color(MenuView.ACCENT.getRed(),MenuView.ACCENT.getGreen(),
-                MenuView.ACCENT.getBlue(),MenuView.dark?22:12));
-        for(int n=0;n<6;n++)g.fill(new RoundRectangle2D.Float(width*0.52f+n*45*u,
-                height*0.70f+n*24*u,300*u,160*u,90*u,90*u));
+        MenuView.paintBackdrop(g,width,height);
+        onCard=false;
         hits.clear();
         favoriteTargets.clear();
         quickLaunchStart = quickLaunchEnd = -1;
         label(g,"Xbox Cloud Gaming",pad,titleY,Font.BOLD,34*u,MenuView.TEXT,width-pad*2-180*u);
-        label(g,"WII-UU  /  APPS",pad,96*u,Font.BOLD,13*u,MenuView.TEXT_DIM,width-pad*2);
+        label(g,"WII-UU Apps",pad,94*u,Font.PLAIN,15*u,MenuView.TEXT_DIM,width-pad*2);
         action(g,width-pad-117*u,26*u,117*u,48*u,"Close",exit,u,false);
-        g.setColor(MenuView.dark ? new Color(100,113,134,120) : new Color(100,113,134,65));
-        g.setStroke(new BasicStroke(1*u));
-        g.drawLine((int)pad,(int)(112*u),(int)(width-pad),(int)(112*u));
         if (!XboxCloudRuntime.ready(config)) {
             paintInstall(g,width,height,u);
         } else if(!signedIn || pairing) {
@@ -235,9 +238,14 @@ final class XboxCloudNativeScreen implements AutoCloseable {
                 "A: Select   B: Back   L/R: Page   HOME: Return",
                 pad,height-15*u,Font.PLAIN,12*u,MenuView.TEXT_DIM,width-pad*2);
     }
+    /** Centred between the title and the status line. */
+    private static float panelY(int h, float panelH, float u) {
+        return Math.max(125*u, (110*u+h-75*u-panelH)/2f);
+    }
     private void paintInstall(Graphics2D g,int w,int h,float u) {
-        float cw=Math.min(w-64*u,780*u), x=(w-cw)/2f, y=155*u;
-        rounded(g,x,y,cw,Math.max(200*u,h-y-95*u),24*u,MenuView.CARD);
+        float cw=Math.min(w-64*u,780*u), ch=222*u, x=(w-cw)/2f, y=panelY(h,ch,u);
+        panel(g,x,y,cw,ch,u);
+        onCard=true;
         label(g,"One-time setup",x+24*u,y+50*u,Font.BOLD,26*u,MenuView.TEXT,cw-48*u);
         label(g,"Install an isolated Chromium WebRTC player and Xbox sign-in service.",
                 x+24*u,y+86*u,Font.PLAIN,15*u,MenuView.TEXT_DIM,cw-48*u);
@@ -246,17 +254,19 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         action(g,x+24*u,y+142*u,cw-48*u,48*u,
                 installing?"Installing runtime...":"Install / update Xbox Cloud Gaming",
                 this::installRuntime,u,true);
+        onCard=false;
     }
     private void paintSignIn(Graphics2D g,int w,int h,float u) {
-        float cardW=Math.min(w-64*u,820*u),x=(w-cardW)/2f,y=155*u;
-        float cardH=Math.max(230*u,h-y-93*u);
-        rounded(g,x,y,cardW,cardH,24*u,MenuView.CARD);
+        float cardW=Math.min(w-64*u,820*u),x=(w-cardW)/2f;
+        float cardH=(pairing?320:230)*u,y=panelY(h,cardH,u);
+        panel(g,x,y,cardW,cardH,u);
+        onCard=true;
         label(g,pairing?"Link your Microsoft account":"Sign in to Xbox Cloud Gaming",
                 x+30*u,y+49*u,Font.BOLD,25*u,MenuView.TEXT,cardW-60*u);
         if(pairing) {
             label(g,"Enter this code on another device",x+30*u,y+85*u,Font.PLAIN,16*u,MenuView.TEXT_DIM,cardW-60*u);
             rounded(g,x+30*u,y+100*u,cardW-60*u,90*u,15*u,
-                    MenuView.dark?new Color(47,61,80):new Color(222,232,244));
+                    MenuView.button());
             g.setColor(MenuView.ACCENT);g.setFont(MenuView.font(Font.BOLD,Math.min(35*u,cardW/13)));
             center(g,loginCode,x+cardW/2f,y+156*u);
             label(g,"Visit "+verificationUrl,x+30*u,y+222*u,Font.BOLD,16*u,MenuView.TEXT,cardW-60*u);
@@ -271,6 +281,7 @@ final class XboxCloudNativeScreen implements AutoCloseable {
             action(g,x+30*u,y+145*u,cardW-60*u,53*u,
                     backend==null?"Connecting...":"Get login code",this::startLogin,u,true);
         }
+        onCard=false;
     }
     private List<Game> filtered() {
         if(query.isBlank())return List.copyOf(games);
@@ -306,8 +317,9 @@ final class XboxCloudNativeScreen implements AutoCloseable {
             label(g,query.isBlank()?"No available games yet":"No titles match your search.",
                     pad,gridY+65*u,Font.BOLD,22*u,MenuView.TEXT,w-2*pad);
         }
-        label(g,found.size()+" games    Page "+(page+1)+" / "+pages,
-                w-pad-270*u,top+31*u,Font.PLAIN,13*u,MenuView.TEXT_DIM,270*u);
+        String count=found.size()+(found.size()==1?" game":" games")+"   ·   Page "+(page+1)+" / "+pages;
+        g.setFont(MenuView.font(Font.PLAIN,15*u));
+        label(g,count,w-pad-g.getFontMetrics().stringWidth(count),103*u,Font.PLAIN,15*u,MenuView.TEXT_DIM,w);
     }
     /** Controller X marks or removes the currently highlighted catalog tile. */
     void toggleFocusedFavorite() {
@@ -338,14 +350,15 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         g.setColor(new Color(0,0,0,MenuView.dark?190:145));
         g.fillRect(0,0,w,h);
         hits.clear();
-        float cw=Math.min(w-48*u,720*u),ch=Math.min(h-40*u,575*u);
+        float cw=Math.min(w-48*u,720*u),ch=Math.min(h-40*u,536*u);
         float x=(w-cw)/2f,y=(h-ch)/2f;
-        rounded(g,x,y,cw,ch,24*u,MenuView.CARD);
+        panel(g,x,y,cw,ch,u);
+        onCard=true;
         label(g,"Find a game",x+24*u,y+42*u,Font.BOLD,25*u,MenuView.TEXT,cw-48*u);
         rounded(g,x+24*u,y+56*u,cw-48*u,52*u,12*u,
-                MenuView.dark?new Color(40,48,61):new Color(219,230,240));
+                MenuView.button());
         label(g,query.isEmpty()?"Type a game name...":query,
-                x+38*u,y+91*u,Font.PLAIN,20*u,MenuView.TEXT,cw-76*u);
+                x+38*u,y+89*u,Font.PLAIN,20*u,query.isEmpty()?MenuView.TEXT_DIM:MenuView.TEXT,cw-76*u);
         String keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         int kc=6,kr=6;
         float gap=7*u, keyW=(cw-48*u-(kc-1)*gap)/kc;
@@ -362,6 +375,7 @@ final class XboxCloudNativeScreen implements AutoCloseable {
         action(g,x+29*u+half,bottom,half,43*u,"Clear",()->{query="";page=0;repaint.run();},u,false);
         action(g,x+34*u+2*half,bottom,half,43*u,"Done",this::finishSearch,u,true);
         paintingSearch=false;
+        onCard=false;
     }
     /** Trusted online art for catalog tiles; favorites prefer disk-cached PNGs. */
     private BufferedImage cover(Game game) {

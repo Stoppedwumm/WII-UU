@@ -216,6 +216,8 @@ public final class Ui {
     public JPanel row(Component... controls) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 0));
         row.setOpaque(false);
+        // FlowLayout also puts its gap before the first control; take it back so rows line up with labels
+        row.setBorder(BorderFactory.createEmptyBorder(0, -8, 0, -8));
         for (Component control : controls) row.add(control);
         return row;
     }

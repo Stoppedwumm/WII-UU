@@ -37,6 +37,13 @@ public final class UserSelectScreenTest {
             screen.paint(g);
             g.dispose();
 
+            MenuView.applyTheme(true);
+            paint(screen, buffer);
+            check((buffer.getRGB(4, 4) & 0xFF) < 80, "The picker follows the dark theme");
+            MenuView.applyTheme(false);
+            paint(screen, buffer);
+            check((buffer.getRGB(4, 4) & 0xFF) > 200, "The picker follows the light theme");
+
             check(screen.selectedIndex() == 0, "First user is selected by default");
             screen.navigate(1, 0);
             check(screen.selectedIndex() == 1, "D-pad RIGHT selects the next profile");
