@@ -406,6 +406,8 @@ public final class Main implements MenuView.Actions, GamepadServer.Host, Launche
         // RetroAchievements: your progress on these games
         app.library.addListener(s -> app.achievements.refresh(app.allGames()));
         app.library.rescanAsync();
+        wiiuu.core.DiscWatcher.start(() -> app.launcher.current() != null,
+                root -> SwingUtilities.invokeLater(() -> app.view.discInserted(root)));
         app.openBased.refreshAsync();
         app.reactions.refreshAsync();
         if (startServer) app.startServer();

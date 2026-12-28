@@ -191,8 +191,9 @@ javac --release 17 -cp build/classes -d build/tests test/wiiuu/net/XboxCloudPadB
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.net.XboxCloudPadBridgeTest
 javac --release 17 -cp build/classes -d build/tests test/wiiuu/input/HomeVolumeTest.java
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.input.HomeVolumeTest
-javac --release 17 -cp build/classes:build/disc-classes -d build/tests test/wiiuu/core/DvdReaderTest.java test/wiiuu/disc/DiscAuthorTest.java test/wiiuu/ui/DiscCollectionPanelTest.java
+javac --release 17 -cp build/classes:build/disc-classes -d build/tests test/wiiuu/core/DvdReaderTest.java test/wiiuu/core/DiscWatcherTest.java test/wiiuu/disc/DiscAuthorTest.java test/wiiuu/ui/DiscCollectionPanelTest.java
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.core.DvdReaderTest
+java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.core.DiscWatcherTest
 java -Djava.awt.headless=true -cp build/disc-classes:build/tests wiiuu.disc.DiscAuthorTest
 java -Djava.awt.headless=true -cp build/classes:build/tests wiiuu.ui.DiscCollectionPanelTest
 WIIUU_CI_COMMAND_11
