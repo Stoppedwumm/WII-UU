@@ -305,6 +305,7 @@ body.dragging {
   min-height: 100svh;
   display: grid;
   grid-template-rows: 10svh 73svh 17svh;
+  grid-template-columns: minmax(0, 1fr);
   background:
     radial-gradient(circle at 18% 20%, #ffffffa0, transparent 50%),
     radial-gradient(circle at 90% 95%, #00a8e81a, transparent 45%),
@@ -688,5 +689,72 @@ body.dragging {
   }
   .settings-rows label {
     flex-wrap: wrap;
+  }
+}
+/* The hint line and the dock only fit side by side on wide windows. */
+@media (max-aspect-ratio: 17/10) {
+  #menu-hint {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .desktop-status {
+    gap: 6px;
+  }
+  #pad-label {
+    display: none;
+  }
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 14px;
+  }
+  .settings-layout nav {
+    flex-flow: row wrap;
+    gap: 6px;
+  }
+  .settings-layout nav button {
+    min-height: 40px;
+    padding: 0.4em 0.9em;
+    font-size: 15px;
+  }
+}
+/* A phone held upright: the same 15 tiles, three across, so their names can be read. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .desktop-grid {
+    padding-top: 1.5svh;
+  }
+  #games {
+    height: 66.5svh;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+  }
+  #games .tile {
+    width: 90%;
+    height: 86%;
+    border-radius: 14px;
+  }
+  .tile-art {
+    flex-basis: 64%;
+  }
+  .tile-art b {
+    font-size: min(3.6svh, 6.8vw);
+  }
+  .tile-art small + small {
+    display: none;
+  }
+  #dock {
+    height: auto;
+    align-self: start;
+    padding-bottom: 1.2svh;
+  }
+  #dock button {
+    font-size: 12px;
+  }
+  .tile-title {
+    font-size: 11px;
+  }
+  .tile-title small {
+    font-size: 9px;
   }
 }

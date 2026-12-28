@@ -67,13 +67,12 @@ final class RoundedButtonUI extends BasicButtonUI {
             else if (button.getModel().isRollover()) fill = MilkTheme.mix(fill, theme.colour("text"), .07f);
             int w = button.getWidth(), h = button.getHeight();
             g.setColor(fill);
-            g.fillRoundRect(2, 2, Math.max(0, w - 4), Math.max(0, h - 4), 18, 18);
-            g.setColor(theme.colour("divider"));
-            g.drawRoundRect(2, 2, Math.max(0, w - 5), Math.max(0, h - 5), 18, 18);
+            // pills, like the buttons of WII-UU's own dialogs
+            g.fillRoundRect(3, 3, Math.max(0, w - 6), Math.max(0, h - 6), h - 6, h - 6);
             if (button.isFocusPainted() && (button.hasFocus() || button instanceof JButton b && b.isDefaultButton())) {
                 g.setStroke(new BasicStroke(2));
                 g.setColor(theme.colour("accent"));
-                g.drawRoundRect(1, 1, Math.max(0, w - 3), Math.max(0, h - 3), 20, 20);
+                g.drawRoundRect(1, 1, Math.max(0, w - 3), Math.max(0, h - 3), h - 3, h - 3);
             }
             super.paint(g, component);
         } finally { g.dispose(); }

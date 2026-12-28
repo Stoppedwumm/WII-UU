@@ -148,7 +148,7 @@ final class NativePluginScreen implements AutoCloseable {
         for (Hit hit : hits) if (hit.rectangle().contains(x, y)) { focus = hit.focus(); notifyFocus(); activate(); return; }
     }
     void paint(Graphics2D g, int width, int height) {
-        g.setColor(MenuView.dark ? new Color(25, 29, 38) : new Color(243, 246, 250)); g.fillRect(0, 0, width, height);
+        MenuView.paintBackdrop(g, width, height);
         float unit = Math.max(1, Math.min(width / 1000f, height / 650f));
         float margin = 28 * unit, top = 90 * unit, bottom = 68 * unit, gap = 18 * unit;
         g.setColor(MenuView.TEXT); g.setFont(MenuView.font(Font.BOLD, 28 * unit));
@@ -158,7 +158,7 @@ final class NativePluginScreen implements AutoCloseable {
         hits.clear();
         if (model.closeButton()) {
             Rectangle2D close = new Rectangle2D.Float(width - margin - 90 * unit, 22 * unit, 90 * unit, 42 * unit);
-            button(g, close, "Close", focus == 0, false, unit); hits.add(new Hit(close, 0));
+            button(g, close, "Close", focus == 0, false, true, unit); hits.add(new Hit(close, 0));
         }
         if (!details.isEmpty()) {
             paintDetails(g, width, height, margin, top, unit);
@@ -172,22 +172,35 @@ final class NativePluginScreen implements AutoCloseable {
         page = Math.min(page, pages() - 1);
         float cw = (width - margin * 2 - gap * (columns - 1)) / columns;
         float ch = (height - top - bottom - gap * (rows - 1)) / rows;
+        // the picture takes what the fullest card on this page leaves free
+        int controlRows = 1;
+        for (int i = page * perPage; i < Math.min((page + 1) * perPage, model.entries().size()); i++) {
+            var entry = model.entries().get(i);
+            controlRows = Math.max(controlRows, entry.textField() != null ? 2 : (entry.buttons().size() + 1) / 2);
+        }
+        float imageH = Math.max(Math.max(32 * unit, ch * 0.38f), Math.min(ch * 0.6f, ch - 64 * unit - controlRows * 41 * unit));
         for (int local = 0; local < perPage; local++) {
             int index = page * perPage + local; if (index >= model.entries().size()) break;
             var entry = model.entries().get(index);
             float x = margin + local % columns * (cw + gap), y = top + local / columns * (ch + gap);
             RoundRectangle2D card = new RoundRectangle2D.Float(x, y, cw, ch, 20 * unit, 20 * unit);
+            MenuView.shadow(g, card, Math.round(5 * unit));
             g.setColor(MenuView.CARD); g.fill(card);
-            float imageH = Math.max(32 * unit, ch * 0.38f);
+            if (!actions.isEmpty() && actions.get(focus).entry() == index) {
+                g.setColor(MenuView.ACCENT); g.setStroke(new BasicStroke(3.5f * unit));
+                g.draw(new RoundRectangle2D.Float(x - 4 * unit, y - 4 * unit, cw + 8 * unit, ch + 8 * unit, 27 * unit, 27 * unit));
+            }
             BufferedImage image = image(entry.imageURL());
             if (image != null) {
                 float scale = Math.min((cw - 24 * unit) / image.getWidth(), imageH / image.getHeight());
                 int iw = (int) (image.getWidth() * scale), ih = (int) (image.getHeight() * scale);
                 g.drawImage(image, (int) (x + (cw - iw) / 2), (int) (y + 10 * unit + (imageH - ih) / 2), iw, ih, null);
             } else {
-                g.setColor(MenuView.ACCENT); g.setFont(MenuView.font(Font.BOLD, 28 * unit));
+                g.setColor(MenuView.button());
+                g.fill(new RoundRectangle2D.Float(x + 12 * unit, y + 12 * unit, cw - 24 * unit, imageH - 4 * unit, 14 * unit, 14 * unit));
+                g.setColor(MenuView.ACCENT); g.setFont(MenuView.font(Font.BOLD, 34 * unit));
                 String initial = entry.title().isEmpty() ? "?" : entry.title().substring(0, 1);
-                centered(g, initial, x + cw / 2, y + 10 * unit + imageH * 0.6f);
+                centered(g, initial, x + cw / 2, y + 10 * unit + imageH / 2 + g.getFontMetrics().getAscent() * 0.36f);
             }
             g.setColor(MenuView.TEXT); g.setFont(MenuView.font(Font.BOLD, 17 * unit));
             centered(g, ellipsize(g, entry.title(), cw - 24 * unit), x + cw / 2, y + imageH + 35 * unit);
@@ -219,7 +232,7 @@ final class NativePluginScreen implements AutoCloseable {
                         y + imageH + 48 * unit + b / actionColumns * (bh + 5 * unit), bw, bh);
                 int actionFocus = -1;
                 for (int a = 0; a < actions.size(); a++) if (actions.get(a).entry() == index && actions.get(a).button() != null && actions.get(a).button().id().equals(action.id())) { actionFocus = a; break; }
-                button(g, rect, action.busy() ? action.label() + "..." : action.label(), focus == actionFocus, action.busy(), unit);
+                button(g, rect, action.busy() ? action.label() + "..." : action.label(), focus == actionFocus, action.busy(), false, unit);
                 hits.add(new Hit(rect, actionFocus));
             }
         }
@@ -235,8 +248,10 @@ final class NativePluginScreen implements AutoCloseable {
     }
 
     private void paintDetails(Graphics2D g, int width, int height, float margin, float top, float unit) {
+        RoundRectangle2D card = new RoundRectangle2D.Float(margin, top, width - 2 * margin, height - top - 55 * unit, 20 * unit, 20 * unit);
+        MenuView.shadow(g, card, Math.round(5 * unit));
         g.setColor(MenuView.CARD);
-        g.fill(new RoundRectangle2D.Float(margin, top, width - 2 * margin, height - top - 55 * unit, 20 * unit, 20 * unit));
+        g.fill(card);
         g.setColor(MenuView.TEXT);
         g.setFont(MenuView.font(Font.PLAIN, 18 * unit));
         int lineHeight = g.getFontMetrics().getHeight() + 4;
@@ -259,9 +274,12 @@ final class NativePluginScreen implements AutoCloseable {
     private static void centered(Graphics2D g, String text, float x, float baseline) {
         g.drawString(text, x - g.getFontMetrics().stringWidth(text) / 2f, baseline);
     }
-    private static void button(Graphics2D g, Rectangle2D r, String label, boolean selected, boolean busy, float unit) {
-        g.setColor(selected ? MenuView.ACCENT : MenuView.dark ? new Color(60, 68, 82) : new Color(225, 232, 240));
-        g.fill(new RoundRectangle2D.Double(r.getX(), r.getY(), r.getWidth(), r.getHeight(), 12 * unit, 12 * unit));
+    private static void button(Graphics2D g, Rectangle2D r, String label, boolean selected, boolean busy,
+                               boolean floating, float unit) {
+        RoundRectangle2D pill = new RoundRectangle2D.Double(r.getX(), r.getY(), r.getWidth(), r.getHeight(), r.getHeight(), r.getHeight());
+        if (floating) MenuView.shadow(g, pill, Math.round(3 * unit));
+        g.setColor(selected ? MenuView.ACCENT : floating ? MenuView.CARD : MenuView.button());
+        g.fill(pill);
         g.setColor(selected ? Color.WHITE : MenuView.TEXT); if (busy) g.setColor(MenuView.TEXT_DIM);
         g.setFont(MenuView.font(Font.BOLD, Math.min(13 * unit, (float) r.getHeight() * 0.5f)));
         centered(g, ellipsize(g, label, (float) r.getWidth() - 10 * unit), (float) r.getCenterX(), (float) r.getCenterY() + g.getFontMetrics().getAscent() * 0.35f);

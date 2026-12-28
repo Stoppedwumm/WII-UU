@@ -61,8 +61,8 @@
     padding: 8px 16px; box-shadow: var(--shadow); text-decoration: none; color: var(--ink); font-weight: 800; }
   .logo { font-size: 20px; letter-spacing: .02em; gap: 0; }
   .logo b { color: var(--accent); }
-  nav { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
-  nav a { text-decoration: none; color: var(--dim); font-weight: 700; padding: 8px 12px; border-radius: 999px; }
+  nav { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+  nav a { text-decoration: none; color: var(--dim); font-weight: 700; padding: 8px 11px; border-radius: 999px; white-space: nowrap; }
   nav a:hover { color: var(--ink); background: var(--card); }
   #theme { border: 0; cursor: pointer; font: inherit; }
 
@@ -94,6 +94,14 @@
   #choccy .btn { background: rgba(255, 255, 255, .08); color: #f3e6da; }
   #choccy code { background: rgba(215, 162, 122, .18); color: #f3e6da; }
   #choccy a { color: #d7a27a; }
+  /* CrossMatcha: the cloud player, in matcha */
+  #crossmatcha .box { border-radius: var(--radius); padding: 30px; box-shadow: var(--shadow);
+    background: linear-gradient(160deg, #24402d, #101d15); color: #f5f2df; }
+  #crossmatcha h2 { color: #f5f2df; }
+  #crossmatcha .sub, #crossmatcha .meta { color: #b9c9aa; }
+  #crossmatcha .shot { outline-color: #b8d77b; }
+  #crossmatcha .btn { background: rgba(255, 255, 255, .1); color: #f5f2df; }
+  #crossmatcha .btn.primary { background: #b8d77b; color: #14251b; }
   .changelog { display: grid; gap: 14px; margin: 18px 0; }
   .release h4 { margin: 14px 0 0; font-size: 16px; }
   .release { background: var(--card); border-radius: var(--radius); padding: 18px 22px; box-shadow: var(--shadow); }
@@ -161,11 +169,14 @@
   footer { padding: 40px 0 60px; color: var(--dim); font-size: 14px; }
   footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 
+  @media (max-width: 1160px) { nav a.hide-md { display: none; } }
   @media (max-width: 900px) {
     .hero, .split, .split.rev { grid-template-columns: 1fr; }
     .cards { grid-template-columns: 1fr; }
     .hero { padding-top: 24px; }
     nav a.hide-sm { display: none; }
+    nav a { padding: 8px 8px; }
+    .logo { white-space: nowrap; padding: 8px 13px; font-size: 18px; }
   }
   /* ---- intro: the app's start-up animation, once per visit -------------------------------- */
   #intro { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; overflow: hidden;
@@ -241,10 +252,10 @@
       <a href="#gamepad" class="hide-sm">GamePad</a>
       <a href="choccymilk/" class="hide-sm">Choccy Milk</a>
       <a href="#install">Install</a>
-      <a href="demo/">Web demo</a>
+      <a href="demo/" class="hide-sm">Web demo</a>
       <a href="support/">Support</a>
-      <a href="#emulators" class="hide-sm">Emulators</a>
-      <a href="#changes" class="hide-sm">What's new</a>
+      <a href="#emulators" class="hide-md">Emulators</a>
+      <a href="#changes" class="hide-md">What's new</a>
       <a href="https://github.com/Stoppedwumm/WII-UU">GitHub</a>
       <button id="theme" class="pill" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
     </nav>
@@ -261,6 +272,7 @@
         <div class="buttons">
           <a class="btn primary" href="download/WII-UU-latest.zip">⤓ Download</a>
           <a class="btn" href="#install">Install guide</a>
+          <a class="btn" href="demo/">Try it in the browser</a>
           <a class="btn" href="#trailer">▶ Trailer</a>
         </div>
         <p class="meta">Version <span id="ver">1.2.0</span> · Linux · Windows · macOS · Raspberry Pi · Java 17+</p>
@@ -364,21 +376,7 @@
     </div>
   </section>
 
-  <section id="crossmatcha">
-  <div class="wrap">
-    <div class="box">
-      <h2>CrossMatcha: Xbox Cloud Gaming without Chromium</h2>
-      <p class="sub">A standalone Java-native WebRTC player built from WII-UU's existing cloud player. Uses the shared WII-UU / Choccy Milk UI library, Microsoft device-code sign-in, and Xbox streaming service. It does not need the WII-UU launcher or portable Chromium.</p>
-      <div class="buttons">
-        <a class="btn primary" href="download/CrossMatcha.jar">Download CrossMatcha.jar</a>
-        <a class="btn" href="crossmatcha/">CrossMatcha's own page</a>
-      </div>
-      <p class="meta">Requires Java 17+, Node.js 22+ and npm for the first native signaling backend setup. Xbox Cloud Gaming access requires an eligible Microsoft account and subscription. Linux, macOS and Windows builds use the bundled platform-specific RTC libraries.</p>
-    </div>
-  </div>
-</section>
-
-<section id="choccy">
+  <section id="choccy">
     <div class="wrap">
       <div class="box">
         <h2>Choccy Milk: WII-UU plays the games itself</h2>
@@ -413,6 +411,25 @@
           <a class="btn primary" href="download/WII-UU-Android.apk">⤓ WII-UU-Android.apk</a>
         </div>
         <p class="meta">Android 8 or newer. Allow installing from your browser when Android asks, then <b>Settings → Access to all files</b> in WII-UU for a <code>WiiUU</code> folder you can copy games into over USB. NES, SNES, Game Boy, GBA, Master System, Mega Drive and PlayStation; DS, N64 and Saturn experimental. Cores download from the libretro buildbot when a console is first played. Back, Home or Select + Start opens the menu (save states, quit). New and not yet tried on many devices: tell us how it goes.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="crossmatcha">
+    <div class="wrap">
+      <div class="box">
+        <div class="split">
+          <div>
+            <h2>CrossMatcha: Xbox Cloud Gaming in its own app</h2>
+            <p class="sub">Sign in with a code, choose a game and stream. CrossMatcha plays Xbox Cloud Gaming in a native window, with no browser and no WII-UU menu around it.</p>
+            <div class="buttons">
+              <a class="btn primary" href="download/CrossMatcha.jar">⤓ CrossMatcha.jar</a>
+              <a class="btn" href="crossmatcha/">CrossMatcha's own page</a>
+            </div>
+            <p class="meta">Linux · Windows · macOS. Needs Java 17+, and Node.js 22+ with npm for the first setup. Your Microsoft account needs Xbox Cloud Gaming.</p>
+          </div>
+          <img class="shot" src="crossmatcha.png" width="1840" height="1300" loading="lazy" alt="The CrossMatcha window in matcha green: sign-in buttons, a search field and a list of games">
+        </div>
       </div>
     </div>
   </section>

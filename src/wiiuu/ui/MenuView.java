@@ -168,6 +168,42 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         themeVersion++;
     }
 
+    /** A quiet button's fill, for buttons that sit on a card. */
+    static Color button() {
+        return BUTTON;
+    }
+
+    private static BufferedImage sharedBackdrop;
+    private static int sharedBackdropVersion = -1;
+
+    /** The menu's own background (gradient, pinstripes, blooms), for full-window screens outside the menu. */
+    static void paintBackdrop(Graphics2D g, int w, int h) {
+        if (sharedBackdrop == null || sharedBackdropVersion != themeVersion
+                || sharedBackdrop.getWidth() != Math.max(1, w) || sharedBackdrop.getHeight() != Math.max(1, h)) {
+            sharedBackdrop = renderBackground(w, h);
+            sharedBackdropVersion = themeVersion;
+        }
+        g.drawImage(sharedBackdrop, 0, 0, null);
+    }
+
+    /** Applies ui.theme before there is a menu to do it (the user picker). A broken theme file means the system's look. */
+    static void applyConfiguredTheme(Config config) {
+        String mode = config.get("ui.theme", "auto").trim().toLowerCase(Locale.ROOT);
+        boolean systemDark = !mode.equals("light") && !mode.equals("dark") && SystemTheme.isDark();
+        customTheme = false;
+        applyTheme(mode.equals("dark") || systemDark);
+        if (List.of("dark", "light", "auto", "").contains(mode)) return;
+        try {
+            Themes.Entry e = Themes.find(config, mode);
+            if (e == null) return;
+            ThemeScript.Result r = Themes.evaluate(Themes.read(e), e.id(), systemDark);
+            usePalette(r.colours(), r.dark(), r.consoles(), r.fonts());
+            customTheme = true;
+        } catch (ThemeScript.Error | java.io.IOException err) {
+            System.err.println("[theme] " + mode + ": " + err);
+        }
+    }
+
     static Color bgTop() {
         return BG_TOP;
     }
@@ -3196,6 +3232,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
         else paintGrid(g, L);
         paintDockCached(g, L);
         paintDockCursor(g);
+        paintDockTip(g, L);
         paintToast(g, L);
         if (playing != null) paintNowPlaying(g, L);
         else if (showPad) paintPadOverlay(g, L);
@@ -3752,9 +3789,36 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             g.setFont(font(Font.BOLD, L.dockH * 0.12f));
             drawCentered(g, ellipsize(g, dockLabel(i), (float) r.getWidth() * 1.7f), (float) r.getCenterX(), (float) (r.getMaxY() + L.dockH * 0.2f));
         }
-        // hint line
+        // more apps than fit: arrows on the shelf's ends
+        if (dockCount() > 8) {
+            g.setStroke(new BasicStroke(Math.max(2, L.dockH * 0.025f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            float a = L.dockH * 0.06f, ay = (float) first.getCenterY(), inset = (float) first.getWidth() * 0.4f;
+            for (int side = -1; side <= 1; side += 2) {
+                boolean more = side < 0 ? dockStart() > 0 : dockEnd() < dockCount();
+                float ax = side < 0 ? shelfX + inset : shelfX + shelfW - inset;
+                g.setColor(more ? ICON : DIVIDER);
+                Path2D arrow = new Path2D.Float();
+                arrow.moveTo(ax - side * a / 2, ay - a);
+                arrow.lineTo(ax + side * a / 2, ay);
+                arrow.lineTo(ax - side * a / 2, ay + a);
+                g.draw(arrow);
+            }
+            g.setStroke(new BasicStroke(1));
+        }
+        // hint line, where the shelf leaves room for it
+        String hint = dockHint();
         g.setFont(font(Font.PLAIN, L.dockH * 0.1f));
         g.setColor(TEXT_DIM);
+        if (dockHintFits(g, L, hint)) g.drawString(hint, L.w * 0.03f, L.h - L.dockH * 0.12f);
+    }
+
+    private boolean dockHintFits(Graphics2D g, Layout L, String hint) {
+        Rectangle2D first = dockRect(L, dockStart());
+        return L.w * 0.03f + g.getFontMetrics(font(Font.PLAIN, L.dockH * 0.1f)).stringWidth(hint)
+                < first.getX() - first.getWidth() * 0.9f - L.w * 0.01f;
+    }
+
+    private String dockHint() {
         String hint = screen == Screen.HOME ? "A: Open   B: Back   L/R Page   + GamePad   \u2212 Refresh"
                 : "A: Play   B: Back   L/R Page   + GamePad   \u2212 Refresh";
         if (refreshSelected()) {
@@ -3762,8 +3826,25 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
             hint = sharing.isEmpty() ? "Tap: Refresh games   Hold 1s: Start copyparty (~/WiiUU)"
                     : sharing + "   |   Hold refresh to stop";
         }
-        if (dockCount() > 8) hint += "   Dock: scroll or Left/Right (" + (dockStart() / 8 + 1) + "/" + ((dockCount() + 7) / 8) + ")";
-        g.drawString(ellipsize(g, hint, L.w * 0.94f), L.w * 0.03f, L.h - L.dockH * 0.12f);
+        return hint;
+    }
+
+    /** What holding Refresh does, in a bubble over the dock when the hint line has no room for it. */
+    private void paintDockTip(Graphics2D g, Layout L) {
+        if (!inDock || modal() || !refreshSelected()) return;
+        String hint = dockHint();
+        if (dockHintFits(g, L, hint)) return;
+        g.setFont(font(Font.BOLD, L.dockH * 0.11f));
+        FontMetrics fm = g.getFontMetrics();
+        hint = ellipsize(g, hint, L.w * 0.9f);
+        float h = L.dockH * 0.24f, w = fm.stringWidth(hint) + h * 1.4f;
+        float x = Math.max(L.w * 0.02f, Math.min(L.w * 0.98f - w, (float) dockRect(L, dockSel).getCenterX() - w / 2));
+        RoundRectangle2D tip = new RoundRectangle2D.Float(x, L.dockY - h * 1.05f, w, h, h, h);
+        shadow(g, tip, 4);
+        g.setColor(CARD);
+        g.fill(tip);
+        g.setColor(TEXT);
+        drawCentered(g, hint, x + w / 2, L.dockY - h * 0.55f + (fm.getAscent() - fm.getDescent()) / 2f);
     }
 
     private void paintDockCursor(Graphics2D g) {
@@ -4032,7 +4113,7 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     // ---- drawing helpers ----------------------------------------------------------------
 
     /** Soft drop shadow built from a few growing translucent fills (fills are far cheaper than wide strokes). */
-    private static void shadow(Graphics2D g, Shape s, int depth) {
+    static void shadow(Graphics2D g, Shape s, int depth) {
         MenuPainter.shadow(g, s, depth, SHADOW_RGB, shadowBoost);
     }
 

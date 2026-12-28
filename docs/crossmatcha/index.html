@@ -3,38 +3,255 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CrossMatcha | Native Xbox Cloud Gaming</title>
-<meta name="description" content="CrossMatcha is a standalone native WebRTC Xbox Cloud Gaming client, powered by the WII-UU UI library.">
-<link rel="icon" href="../icon.png">
+<title>CrossMatcha — native Xbox Cloud Gaming</title>
+<meta name="description" content="CrossMatcha is a standalone Xbox Cloud Gaming app: sign in, choose a game and stream it in a native window, without a browser. Part of WII-UU, and a program of its own.">
+<meta property="og:title" content="CrossMatcha">
+<meta property="og:description" content="Xbox Cloud Gaming in a native window. Part of WII-UU, and a program of its own.">
+<meta property="og:image" content="https://wiiuu.stoppedwumm.net/crossmatcha.png">
+<meta property="og:url" content="https://wiiuu.stoppedwumm.net/crossmatcha/">
+<meta name="theme-color" content="#14251b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Crect x='5' y='5' width='246' height='246' rx='36' fill='%2324402d'/%3E%3Cg fill='none' stroke='%23f5f2df' stroke-width='11' stroke-linecap='round'%3E%3Cpath d='M100 94C87 80 113 66 100 52'/%3E%3Cpath d='M128 82C115 68 141 54 128 40'/%3E%3Cpath d='M156 94C143 80 169 66 156 52'/%3E%3C/g%3E%3Cg fill='%23f5f2df'%3E%3Cpath d='M44 127a84 73 0 0 0 168 0z'/%3E%3Crect x='94' y='192' width='68' height='20' rx='6'/%3E%3Cellipse cx='128' cy='127' rx='84' ry='21'/%3E%3C/g%3E%3Cellipse cx='128' cy='127' rx='72' ry='15' fill='%23b8d77b'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#14251b;color:#f5f2df}
-*{box-sizing:border-box}body{margin:0}a{color:#b8d77b}header{padding:18px 7vw;border-bottom:1px solid #435c3d;display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:1.35rem;font-weight:800;text-decoration:none;color:#d5e8a6}
-nav a{margin-left:18px}main{max-width:1080px;padding:70px 26px;margin:auto}h1{font-size:clamp(3rem,8vw,5.6rem);margin:0;letter-spacing:-.05em}
-p{line-height:1.7;color:#b3c3a4}h2{margin-top:64px}.lead{font-size:1.3rem;max-width:710px}
-.button{display:inline-block;padding:15px 25px;margin:12px 12px 0 0;background:#b8d77b;color:#14251b;border-radius:12px;font-weight:700;text-decoration:none}
-.secondary{background:#354d34;color:#f5f2df}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
-.card{background:#24382a;border:1px solid #435c3d;border-radius:18px;padding:25px}code{color:#d5e8a6}
-footer{padding:35px 7vw;border-top:1px solid #435c3d;color:#b3c3a4}
+  :root {
+    --bg: #f6f7ec; --bg2: #e6ecd6; --card: #ffffff; --ink: #1f3527; --dim: #53684f; --line: rgba(31, 53, 39, .12);
+    --choc: #2f5238; --milk: #5b7d2c; --accent: #2f5238; --accent-ink: #fff;
+    --code-bg: #14251b; --code-ink: #f5f2df; --shadow: 0 1px 2px rgba(31, 53, 39, .08), 0 8px 24px rgba(31, 53, 39, .10);
+    --radius: 22px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --bg: #14251b; --bg2: #0d1811; --card: #203527; --ink: #f5f2df; --dim: #b3c3a4; --line: rgba(245, 242, 223, .10);
+    --choc: #39593c; --milk: #b8d77b; --accent: #b8d77b; --accent-ink: #14251b;
+    --code-bg: #0d1811; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14251b; --bg2: #0d1811; --card: #203527; --ink: #f5f2df; --dim: #b3c3a4; --line: rgba(245, 242, 223, .10);
+    --choc: #39593c; --milk: #b8d77b; --accent: #b8d77b; --accent-ink: #14251b;
+    --code-bg: #0d1811; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px rgba(0, 0, 0, .35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; color: var(--ink); line-height: 1.6; background: var(--bg);
+    background-image: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--milk) 16%, transparent), transparent),
+                      linear-gradient(180deg, var(--bg), var(--bg2));
+    background-attachment: fixed;
+    font-family: "Nunito", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  a { color: var(--milk); }
+  img, video { max-width: 100%; height: auto; display: block; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+  header { position: sticky; top: 0; z-index: 5; padding: 12px 0; backdrop-filter: blur(10px);
+    background: color-mix(in srgb, var(--bg) 82%, transparent); }
+  header .wrap { display: flex; align-items: center; gap: 10px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); font-weight: 900;
+    font-size: 20px; background: var(--card); padding: 7px 16px 7px 10px; border-radius: 999px; box-shadow: var(--shadow);
+    white-space: nowrap; }
+  .brand svg { width: 26px; height: 26px; }
+  nav { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  nav a { text-decoration: none; color: var(--dim); font-weight: 700; padding: 8px 12px; border-radius: 999px; white-space: nowrap; }
+  nav a:hover { color: var(--ink); background: var(--card); }
+  #theme { border: 0; cursor: pointer; font: inherit; font-weight: 800; color: var(--ink); background: var(--card);
+    box-shadow: var(--shadow); border-radius: 999px; width: 40px; height: 40px; }
+
+  .hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 44px; align-items: center; padding: 52px 0 36px; }
+  h1 { font-size: clamp(36px, 5.4vw, 62px); line-height: 1.04; margin: 0 0 16px; letter-spacing: -.015em; }
+  h1 span { color: var(--milk); }
+  .lead { font-size: 19px; color: var(--dim); margin: 0 0 26px; }
+  .buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 999px; font-weight: 800;
+    text-decoration: none; box-shadow: var(--shadow); background: var(--card); color: var(--ink); border: 0; font: inherit; font-weight: 800; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn:hover { transform: translateY(-1px); }
+  .meta { margin-top: 18px; color: var(--dim); font-size: 14px; }
+  .shot { border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line);
+    outline: 4px solid var(--milk); outline-offset: 5px; background: #14251b; }
+  figure { margin: 0; }
+  figcaption { color: var(--dim); font-size: 13px; margin-top: 14px; text-align: center; }
+
+  section { padding: 46px 0; }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); margin: 0 0 8px; line-height: 1.15; }
+  .sub { color: var(--dim); margin: 0 0 26px; max-width: 72ch; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .cards.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+  .card { background: var(--card); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
+  .card h3 { margin: 10px 0 6px; font-size: 19px; }
+  .card p { margin: 0; color: var(--dim); }
+  .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--choc);
+    color: #d5e8a6; font-size: 19px; }
+  .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; }
+  ol.steps, ul.points { padding-left: 1.25em; margin: 0; }
+  ol.steps li, ul.points li { margin: 0 0 10px; }
+
+  .band { background: var(--card); border-radius: calc(var(--radius) + 6px); box-shadow: var(--shadow); padding: 34px; }
+
+  table { width: 100%; border-collapse: collapse; background: var(--card); font-size: 15px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+  tr:last-child td { border-bottom: 0; }
+  .tablewrap { overflow-x: auto; border-radius: var(--radius); box-shadow: var(--shadow); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+    background: color-mix(in srgb, var(--milk) 20%, transparent); color: var(--ink); }
+  .tag.no { background: color-mix(in srgb, var(--dim) 18%, transparent); color: var(--dim); }
+
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em;
+    background: color-mix(in srgb, var(--milk) 18%, transparent); padding: 1px 6px; border-radius: 6px; }
+  .code { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 14px; padding: 16px 18px;
+    font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-x: auto; margin: 0 0 14px; }
+  .code code { background: none; padding: 0; }
+  .code .c { color: #8fa585; }
+  .copy { position: absolute; top: 8px; right: 8px; border: 0; border-radius: 8px; padding: 5px 10px; cursor: pointer;
+    font: 12px/1 inherit; font-weight: 800; background: rgba(255, 255, 255, .12); color: var(--code-ink); }
+
+  .tip { display: flex; gap: 16px; align-items: flex-start; }
+  .tip .icon { flex: none; }
+
+  details { background: var(--card); border-radius: 16px; padding: 14px 18px; box-shadow: var(--shadow); margin-bottom: 12px; }
+  summary { font-weight: 800; cursor: pointer; }
+  details p { color: var(--dim); margin: 10px 0 0; }
+
+  footer { padding: 40px 0 60px; color: var(--dim); font-size: 14px; }
+  footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+
+  @media (max-width: 900px) {
+    .hero, .split { grid-template-columns: 1fr; }
+    .cards { grid-template-columns: 1fr; }
+    .hero { padding-top: 24px; gap: 30px; }
+    nav a.hide-sm { display: none; }
+    nav { flex-wrap: nowrap; gap: 0; }
+    nav a { padding: 8px 9px; }
+    .brand { font-size: 17px; padding: 6px 12px 6px 8px; }
+    #theme { flex: none; }
+    .band { padding: 22px; }
+  }
+  @media (max-width: 480px) {
+    header .wrap { gap: 4px; }
+    .brand { font-size: 15px; gap: 6px; padding: 5px 10px 5px 6px; }
+    nav a { padding: 8px 6px; font-size: 15px; }
+    th, td { padding: 10px 9px; font-size: 14px; }
+    th { font-size: 11px; letter-spacing: .02em; }
+  }
 </style>
 </head>
 <body>
-<header><a class="logo" href="../">CrossMatcha</a><nav><a href="../choccymilk/">Choccy Milk</a><a href="../">WII-UU</a></nav></header>
-<main>
-<h1>CrossMatcha</h1>
-<p class="lead">Xbox Cloud Gaming in a standalone Java-native WebRTC app. No portable Chromium. No WII-UU menu. Just sign in, choose a game and stream.</p>
-<a class="button" href="../download/CrossMatcha.jar">Download CrossMatcha.jar</a>
-<a class="button secondary" href="https://github.com/Stoppedwumm/WII-UU">Source on GitHub</a>
-<h2>Made alongside Choccy Milk</h2>
-<div class="grid">
-<div class="card"><h3>Shared design language</h3><p>Uses the same WII-UU Swing UI library and matcha-green themed components as Choccy Milk.</p></div>
-<div class="card"><h3>Native WebRTC</h3><p>Uses the Java RTC engine for video, audio and Xbox session signaling, without a Chromium streaming window.</p></div>
-<div class="card"><h3>Separate application</h3><p>Its own JAR, menu shortcut and download, shipped in WII-UU's release package.</p></div>
-</div>
-<h2>Getting started</h2>
-<p>Install Java 17 or newer, Node.js 22 or newer and npm. Download CrossMatcha.jar and open it. On first run, choose <strong>Install native backend</strong>. Sign in using Microsoft's device code, select an available Xbox Cloud Gaming title and press <strong>Play selected</strong>.</p>
-<p>The bundled native RTC runtime supports Windows x64, Linux x64/ARM64 and macOS x64/ARM64. Your account must be eligible to stream the selected title. Node.js/npm and network access are required for initial backend setup, but there is no portable Chromium download.</p>
-<pre><code>java -jar CrossMatcha.jar</code></pre>
-<p>Alternatively install WII-UU and use <code>crossmatcha</code> on Linux or the CrossMatcha Start-menu/Desktop shortcut on Windows. The app shares user sign-in storage with WII-UU on the same machine.</p>
-</main><footer>CrossMatcha is part of the <a href="https://github.com/Stoppedwumm/WII-UU">WII-UU project</a>. Not affiliated with Microsoft or Xbox.</footer>
-</body></html>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="CrossMatcha">
+      <svg viewBox="0 0 256 256" aria-hidden="true"><rect x="5" y="5" width="246" height="246" rx="36" fill="#24402d"/><g fill="none" stroke="#f5f2df" stroke-width="11" stroke-linecap="round"><path d="M100 94C87 80 113 66 100 52"/><path d="M128 82C115 68 141 54 128 40"/><path d="M156 94C143 80 169 66 156 52"/></g><g fill="#f5f2df"><path d="M44 127a84 73 0 0 0 168 0z"/><rect x="94" y="192" width="68" height="20" rx="6"/><ellipse cx="128" cy="127" rx="84" ry="21"/></g><ellipse cx="128" cy="127" rx="72" ry="15" fill="#b8d77b"/></svg>
+      CrossMatcha
+    </a>
+    <nav>
+      <a href="#features" class="hide-sm">Features</a>
+      <a href="#start" class="hide-sm">Getting started</a>
+      <a href="../choccymilk/" class="hide-sm">Choccy Milk</a>
+      <a href="#get">Download</a>
+      <a href="../">WII-UU</a>
+      <button id="theme" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Your cloud games,<br><span>freshly brewed.</span></h1>
+        <p class="lead">CrossMatcha is Xbox Cloud Gaming in an app of its own. Sign in, choose a game and stream it in a native window, with no browser and no WII-UU menu around it.</p>
+        <div class="buttons">
+          <a class="btn primary" href="../download/CrossMatcha.jar">⤓ Download CrossMatcha.jar</a>
+          <a class="btn" href="#start">Getting started</a>
+        </div>
+        <p class="meta">Linux · Windows · macOS · Java 17+ · Node.js 22+</p>
+      </div>
+      <figure>
+        <img class="shot" src="../crossmatcha.png" width="1840" height="1300"
+             alt="The CrossMatcha window in matcha green: sign-in buttons, a search field and a list of games">
+        <figcaption>The game list, shown with sample titles</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>One window, straight to the game</h2>
+      <p class="sub">The cloud player from WII-UU, on its own.</p>
+      <div class="cards">
+        <div class="card"><div class="icon" aria-hidden="true">▶</div><h3>Native streaming</h3>
+          <p>Java's WebRTC engine handles video, audio and the Xbox session. There is no Chromium to download or keep open.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">⌕</div><h3>Find a game fast</h3>
+          <p>Search the live catalog as you type, then double-click a title to play it.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">⌨</div><h3>Your own keys</h3>
+          <p>Give every controller button a key. The keys only count while the game's window is in front.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">✓</div><h3>Safe sign-in</h3>
+          <p>You enter a code on Microsoft's own page, so your password never goes into the app.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">⇄</div><h3>Shares with WII-UU</h3>
+          <p>Sign in once: CrossMatcha and WII-UU use the same sign-in on the same computer.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">▦</div><h3>Comes with WII-UU</h3>
+          <p>The WII-UU installer adds it too, with its own shortcut. Or take just the one JAR.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <div class="band">
+        <h2>Getting started</h2>
+        <p class="sub">The setup in step 2 is needed once, and needs a network connection.</p>
+        <ol class="steps">
+          <li>Install Java 17 or newer, and Node.js 22 or newer with npm. Then open CrossMatcha.jar.</li>
+          <li>Choose <b>Install native backend</b>.</li>
+          <li>Choose <b>Sign in with Microsoft</b> and enter the code at <a href="https://www.microsoft.com/link">microsoft.com/link</a>.</li>
+          <li>Select a game and press <b>Play selected</b>.</li>
+        </ol>
+        <p class="meta">Your Microsoft account must be able to stream the game you choose. Runs on Windows x64, Linux x64 and ARM64, and Macs with Intel or Apple silicon.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="get">
+    <div class="wrap">
+      <h2>Get it</h2>
+      <p class="sub">Two ways in, the same app.</p>
+      <div class="cards two">
+        <div class="card"><div class="icon" aria-hidden="true">⤓</div><h3>On its own</h3>
+          <p><a href="../download/CrossMatcha.jar">Download CrossMatcha.jar</a> and double-click it, or start it from a terminal.</p></div>
+        <div class="card"><div class="icon" aria-hidden="true">▣</div><h3>With WII-UU</h3>
+          <p>The <a href="../#install">WII-UU installer</a> adds it as <code>crossmatcha</code> on Linux, and as a Start-menu and Desktop shortcut on Windows.</p></div>
+      </div>
+      <pre class="code" style="margin-top: 18px"><code>java -jar CrossMatcha.jar</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>CrossMatcha is part of <a href="../">WII-UU</a>. Not affiliated with Microsoft or Xbox.</span>
+    <a href="https://github.com/Stoppedwumm/WII-UU">Source on GitHub</a>
+  </div>
+</footer>
+
+<script>
+  // copy buttons on code blocks (without the comment lines)
+  document.querySelectorAll(".code").forEach(pre => {
+    const b = document.createElement("button");
+    b.className = "copy"; b.textContent = "Copy";
+    b.onclick = async () => {
+      const text = [...pre.querySelector("code").childNodes].filter(n => !(n.classList && n.classList.contains("c")))
+        .map(n => n.textContent).join("").split("\n").map(l => l.trimEnd()).filter(Boolean).join("\n");
+      try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch (e) { b.textContent = "Select & copy"; }
+      setTimeout(() => b.textContent = "Copy", 1600);
+    };
+    pre.appendChild(b);
+  });
+
+  // theme toggle, shared with WII-UU's page (remembered per browser)
+  const root = document.documentElement;
+  try { const t = localStorage.getItem("wiiuu-theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  document.getElementById("theme").onclick = () => {
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("wiiuu-theme", root.dataset.theme); } catch (e) {}
+  };
+</script>
+</body>
+</html>

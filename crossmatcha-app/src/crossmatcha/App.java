@@ -43,7 +43,22 @@ public final class App implements AutoCloseable {
     private final JTextField search=ui.textField("",24);
     private final JLabel searchCount=ui.mutedLabel("0 games");
     private final DefaultListModel<Game> games=new DefaultListModel<>();
-    private final JList<Game> list=new JList<>(games);
+    private final JList<Game> list=new JList<>(games){
+        @Override protected void paintComponent(Graphics graphics){
+            super.paintComponent(graphics);
+            if(getModel().getSize()>0)return;
+            Graphics2D g=(Graphics2D)graphics.create();
+            try{
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                String title=catalog.isEmpty()?"No games yet":"No games match your search";
+                String hint=catalog.isEmpty()?"Your cloud games show up here once you're signed in.":"Try a shorter name, or clear the search.";
+                g.setFont(App.this.ui.theme().font(Font.BOLD,20));g.setColor(App.this.ui.theme().colour("text"));
+                g.drawString(title,(getWidth()-g.getFontMetrics().stringWidth(title))/2,getHeight()/2-6);
+                g.setFont(App.this.ui.theme().font(Font.PLAIN,14));g.setColor(App.this.ui.theme().colour("text-dim"));
+                g.drawString(hint,(getWidth()-g.getFontMetrics().stringWidth(hint))/2,getHeight()/2+20);
+            }finally{g.dispose();}
+        }
+    };
     private final JButton install=ui.button("Install native backend");
     private final JButton login=ui.primaryButton("Sign in with Microsoft");
     private final JButton refresh=ui.button("Refresh games");
@@ -73,8 +88,9 @@ public final class App implements AutoCloseable {
         window.setMinimumSize(new Dimension(690,490));
         JPanel root=ui.page(new BorderLayout(16,16));
         root.setBorder(BorderFactory.createEmptyBorder(24,28,24,28));
-        JPanel header=ui.column(5,ui.heading("CrossMatcha"),
-                ui.mutedLabel("Your cloud games, freshly brewed.  |  Native Xbox Cloud Gaming"));
+        JPanel header=ui.row(new JLabel(new ImageIcon(icon().getScaledInstance(56,56,Image.SCALE_SMOOTH))),
+                Box.createHorizontalStrut(2),
+                ui.column(2,ui.heading("CrossMatcha"),ui.mutedLabel("Your cloud games, freshly brewed.")));
         root.add(header,BorderLayout.NORTH);
         JPanel center=ui.card(new BorderLayout(10,10));
         JPanel loginRow=ui.column(10,pairing,ui.row(login,install,logout));
@@ -93,13 +109,17 @@ public final class App implements AutoCloseable {
             public void removeUpdate(javax.swing.event.DocumentEvent e){filterGames();}
             public void changedUpdate(javax.swing.event.DocumentEvent e){filterGames();}
         });
-        list.setFont(ui.theme().font(Font.PLAIN,16));
+        list.setCellRenderer(new GameRow());
+        list.setFixedCellHeight(46);
         list.setBackground(ui.theme().colour("card"));
         list.setForeground(ui.theme().colour("text"));
         list.setSelectionBackground(ui.theme().colour("accent"));
         list.setSelectionForeground(ui.theme().onAccent());
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        center.add(ui.scrollPane(list),BorderLayout.CENTER);
+        JScrollPane scroll=ui.scrollPane(list);
+        scroll.setBorder(BorderFactory.createEmptyBorder(4,0,0,0));
+        scroll.setOpaque(false);
+        center.add(scroll,BorderLayout.CENTER);
         root.add(center,BorderLayout.CENTER);
         JButton keybinds=ui.button("Controller keybinds");
         keybinds.addActionListener(e->editBindings());
@@ -125,6 +145,30 @@ public final class App implements AutoCloseable {
         updateControls();
     }
 
+    /** A game in the list: a rounded pill when chosen, like the lists in Choccy Milk. */
+    private final class GameRow extends DefaultListCellRenderer {
+        private boolean chosen;
+        @Override public Component getListCellRendererComponent(JList<?> of,Object value,int index,boolean selected,boolean focus){
+            super.getListCellRendererComponent(of,value,index,false,false);
+            chosen=selected;
+            setOpaque(false);
+            setFont(App.this.ui.theme().font(selected?Font.BOLD:Font.PLAIN,16));
+            setForeground(selected?App.this.ui.theme().onAccent():App.this.ui.theme().colour("text"));
+            setBorder(BorderFactory.createEmptyBorder(0,20,0,20));
+            return this;
+        }
+        @Override protected void paintComponent(Graphics graphics){
+            if(chosen){
+                Graphics2D g=(Graphics2D)graphics.create();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setColor(App.this.ui.theme().colour("accent"));
+                g.fillRoundRect(0,2,getWidth(),getHeight()-4,getHeight()-4,getHeight()-4);
+                g.dispose();
+            }
+            super.paintComponent(graphics);
+        }
+    }
+
     private static UiTheme matchaTheme(){
         Map<String,Color> palette=new java.util.HashMap<>(UiTheme.dark().colours());
         Map<String,Integer> colors=Map.ofEntries(
@@ -132,7 +176,8 @@ public final class App implements AutoCloseable {
             Map.entry("text-dim",0xB3C3A4), Map.entry("card",0x24382A),
             Map.entry("button",0x354D34), Map.entry("divider",0x435C3D),
             Map.entry("dot",0x536E45), Map.entry("icon",0xD5E8A6),
-            Map.entry("background",0x14251B), Map.entry("boot",0x14251B),
+            Map.entry("background-top",0x1C3324), Map.entry("background-bottom",0x101D15),
+            Map.entry("boot-top",0x1C3324), Map.entry("boot-bottom",0x101D15),
             Map.entry("boot-fade",0x24382A), Map.entry("toast",0xF0354D34),
             Map.entry("outline",0x405C784A), Map.entry("glow",0x24B8D77B),
             Map.entry("accent-glow",0x30B8D77B), Map.entry("stripes",0x08F5F2DF),
@@ -146,11 +191,22 @@ public final class App implements AutoCloseable {
         Graphics2D g=image.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(new Color(0x14251B));g.fillRoundRect(5,5,246,246,64,64);
-            g.setColor(new Color(0xB8D77B));g.fillRoundRect(46,45,164,166,35,35);
-            g.setColor(new Color(0x102A2B));g.fillOval(72,73,112,112);
-            g.setColor(new Color(0xF5F2DF));g.setFont(new Font(Font.SANS_SERIF,Font.BOLD,72));
-            g.drawString("C",103,153);
+            g.setPaint(new GradientPaint(0,0,new Color(0x35573A),0,256,new Color(0x14251B)));
+            g.fillRoundRect(5,5,246,246,72,72);
+            // steam
+            g.setColor(new Color(0xF5F2DF));
+            g.setStroke(new BasicStroke(11,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            for(int x:new int[]{100,128,156}){
+                var steam=new java.awt.geom.Path2D.Float();
+                int top=x==128?40:52;
+                steam.moveTo(x,top+42);steam.curveTo(x-13,top+28,x+13,top+14,x,top);
+                g.draw(steam);
+            }
+            // a tea bowl, seen slightly from above, full of matcha
+            g.fill(new java.awt.geom.Arc2D.Float(44,54,168,146,180,180,java.awt.geom.Arc2D.CHORD));
+            g.fillRoundRect(94,192,68,20,12,12);
+            g.fillOval(44,106,168,42);
+            g.setColor(new Color(0xB8D77B));g.fillOval(56,112,144,30);
         }finally{g.dispose();}
         return image;
     }

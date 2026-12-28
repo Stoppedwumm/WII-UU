@@ -12,6 +12,9 @@ in Settings > General > What's new, and before installing an update.
 - Add Sleep to the Power menu with display power-off and controller or GamePad wake.
 - Add a DVD Reader plugin for DVD-Video, data disc ROMs and direct PlayStation 2 disc playback.
 - Add standalone Disc Creator for custom game DVDs with collection notes, intros, cover art and audio or MIDI themes.
+- Give the user picker, DVD Reader, plugin apps, Xbox Cloud Gaming and the Wi-Fi picker the menu's own look, in every theme.
+- Fix labels overlapping in the dock with many apps, and in the Xbox game list.
+- Give CrossMatcha its matcha background, a new icon and a clearer game list.
 
 ## 2.2.5 (2026-12-10)
 - Android QOL

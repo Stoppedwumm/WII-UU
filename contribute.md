@@ -5,6 +5,7 @@ Thanks for helping improve WII-UU. This guide covers development, pull requests,
 ## Before you start
 
 - Open an issue or discuss substantial changes before building a large feature.
+- Changing how something looks? Follow the [design guide](DESIGN.md).
 - Keep PRs focused, explain platform-specific behavior, and include tests or reproduction steps.
 - Do not include copyrighted ROMs, game firmware, API keys, tokens, personal data, or generated build folders.
 - Treat build scripts and GitHub Actions changes as security-sensitive. Never execute untrusted PR scripts with release credentials.
