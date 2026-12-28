@@ -18,6 +18,22 @@ public final class ReturnIntroTest {
                 "stays with its own version");
         config.set(ReturnIntro.SEEN, "true");
         check(!ReturnIntro.due("3.0.0", config), "plays once");
+        config.saveChecked();
+        check(Files.readString(home.resolve("config.properties")).contains("the-graphic-revolutuon=true"), "saved under its name");
+        check(!ReturnIntro.due("3.0.0", new Config(home)), "stays seen on the next start");
+
+        // each user sees it once, whatever the others have seen
+        Config.Users.Profile alice = Config.Users.create(home, "Alice");
+        Config.Users.select(home, alice.id());
+        Config hers = new Config(home);
+        check(ReturnIntro.due("3.0.0", hers), "plays for another user");
+        hers.set(ReturnIntro.SEEN, "true");
+        hers.saveChecked();
+        check(!ReturnIntro.due("3.0.0", new Config(home)), "and once for them too");
+        Config.Users.select(home, Config.Users.create(home, "Bob").id());
+        check(ReturnIntro.due("3.0.0", new Config(home)), "a new user hasn't seen it");
+        Config.Users.select(home, "default");
+        check(!ReturnIntro.due("3.0.0", new Config(home)), "the first user still has");
 
         ReturnIntro intro = new ReturnIntro();
         check(!intro.done(), "starts running");

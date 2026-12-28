@@ -4,7 +4,7 @@ What changed in each WII-UU release, newest first. WII-UU shows these notes afte
 in Settings > General > What's new, and before installing an update.
 
 ## 3.0.0 (2026-12-28)
-- Claude is back: a new opening plays once after you install 3.0.0 or update to it. Any button skips it.
+- Claude is back: a new opening plays once for each user after you install 3.0.0 or update to it. Any button skips it.
 - Give the user picker, DVD Reader, plugin apps, Xbox Cloud Gaming and the Wi-Fi picker the menu's own look, in every theme.
 - Fix labels overlapping in the dock with many apps, and in the Xbox game list.
 - Give CrossMatcha its matcha background, a new icon and a clearer game list.

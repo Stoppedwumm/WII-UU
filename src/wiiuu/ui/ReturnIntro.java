@@ -29,7 +29,7 @@ import wiiuu.core.Config;
 final class ReturnIntro implements Intro {
     /** The version whose installation plays it. */
     static final String RELEASE = "3.0.0";
-    static final String SEEN = "ui.returnIntroSeen";
+    static final String SEEN = Config.GRAPHIC_REVOLUTION;
     static final String SUBTITLE = "claude is back";
 
     // the scenes, in seconds
