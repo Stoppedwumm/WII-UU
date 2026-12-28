@@ -2459,6 +2459,11 @@ public final class SettingsScreen {
         r.add(new Header("Animations"));
         r.add(new Action("Preview migration cutscene", "Watch the one-minute mascot story without transferring files.",
                 () -> MigrationPanel.preview(view), null, null));
+        r.add(new Action("Reset the 3.0 intro", "\"Claude is back\" plays again the next time WII-UU 3.0.0 starts. Only for this user.", () -> {
+            config.set(ReturnIntro.SEEN, null);
+            config.save();
+            say("The 3.0 intro plays on your next start.");
+        }, () -> config.getBool(ReturnIntro.SEEN, false) ? "Seen" : "Plays next start", null));
         r.add(new Header("Idle activities"));
         r.add(new Info("Starts one now, without waiting. Any button takes over again."));
         for (String[] a : IDLE) {

@@ -35,6 +35,8 @@ public final class ReturnIntroTest {
         Config.Users.select(home, "default");
         check(!ReturnIntro.due("3.0.0", new Config(home)), "the first user still has");
 
+        developerReset(home);
+
         ReturnIntro intro = new ReturnIntro();
         check(!intro.done(), "starts running");
         int black = lit(frame(intro, 0.65)), mark = lit(frame(intro, 3.0)), between = lit(frame(intro, ReturnIntro.LOGO_IN));
@@ -49,6 +51,59 @@ public final class ReturnIntroTest {
         if (args.length > 0) for (String s : args[1].split(","))
             javax.imageio.ImageIO.write(frame(intro, Double.parseDouble(s)), "png", Path.of(args[0], "intro-" + s + ".png").toFile());
         System.out.println("ReturnIntroTest passed");
+    }
+
+    /** Settings > Developer: the reset makes it play again for the user who is signed in, and nobody else. */
+    private static void developerReset(Path home) throws Exception {
+        Config.Users.Profile carol = Config.Users.create(home, "Carol");
+        Config.Users.select(home, carol.id());
+        Config hers = new Config(home);
+        hers.set(ReturnIntro.SEEN, "true");
+        hers.set("dev.unlocked", "true");
+        hers.saveChecked();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            try {
+                MenuView view = new MenuView(hers, true);
+                view.setSize(1280, 720);
+                SettingsScreen settings = new SettingsScreen(view, new SettingsScreen.Services(hers, null, () -> "", () -> { }, () -> { },
+                        () -> { }, null, () -> { }, () -> { }, null, () -> { }, null, s -> { }, () -> false, () -> false, () -> null, () -> null));
+                var categories = SettingsScreen.class.getDeclaredField("categories");
+                var show = SettingsScreen.class.getDeclaredMethod("showCategory", int.class);
+                var rows = SettingsScreen.class.getDeclaredField("rows");
+                var focus = SettingsScreen.class.getDeclaredField("focus");
+                for (var member : new java.lang.reflect.AccessibleObject[]{categories, show, rows, focus}) member.setAccessible(true);
+                show.invoke(settings, ((java.util.List<?>) categories.get(settings)).size() - 1);
+                settings.navigate(1, 0);
+                int steps = 0;
+                while (!"Reset the 3.0 intro".equals(label(((java.util.List<?>) rows.get(settings)).get(focus.getInt(settings))))) {
+                    check(++steps < 20, "the reset can be reached in the Developer tab");
+                    settings.navigate(0, 1);
+                }
+                settings.activate();
+                for (String time : new String[]{"opened", "changed"}) {       // past the opening animation
+                    var f = SettingsScreen.class.getDeclaredField(time);
+                    f.setAccessible(true);
+                    f.setLong(settings, 0);
+                }
+                BufferedImage img = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = img.createGraphics();
+                settings.paint(g, 1280, 720);
+                g.dispose();
+                Files.createDirectories(Path.of("build"));
+                javax.imageio.ImageIO.write(img, "png", Path.of("build", "developer-tab.png").toFile());
+            } catch (ReflectiveOperationException | java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+        check(ReturnIntro.due("3.0.0", new Config(home)), "it plays again after the reset");
+        Config.Users.select(home, "default");
+        check(!ReturnIntro.due("3.0.0", new Config(home)), "other users keep theirs");
+    }
+
+    private static String label(Object row) throws ReflectiveOperationException {
+        var f = row.getClass().getSuperclass().getDeclaredField("label");
+        f.setAccessible(true);
+        return (String) f.get(row);
     }
 
     private static BufferedImage frame(ReturnIntro intro, double t) {
