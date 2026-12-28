@@ -67,6 +67,11 @@ final class DvdReaderPanel implements AutoCloseable {
         scanner.start();
     }
 
+    /** A disc was put in: reads it, unless another one is being used. */
+    void discInserted() {
+        if (playback == null && entries.isEmpty() && collections.isEmpty()) scan();
+    }
+
     void showScan(DvdReader.Scan scan) {
         if (closed) return;
         scanner = null;

@@ -268,17 +268,24 @@ public final class DvdReader {
     private static List<Drive> linuxDrives() throws InterruptedException {
         List<Drive> drives = new ArrayList<>();
         for (var disk : linuxOpticalDevices()) {
-            if (disk.root() != null) {
-                drives.add(disk);
-            } else {
-                // Some console sessions have no desktop automounter.
-                if (command("udisksctl", "mount", "--no-user-interaction", "-b", disk.device(), "-o", "ro").isBlank()) continue;
-                for (var mounted : linuxOpticalDevices()) {
-                    if (disk.device().equals(mounted.device()) && mounted.root() != null) drives.add(mounted);
-                }
-            }
+            // Some console sessions have no desktop automounter.
+            Path root = disk.root() != null ? disk.root() : mount(disk.device());
+            if (root != null) drives.add(new Drive(root, disk.device()));
         }
         return drives;
+    }
+
+    /** Linux: where the disc in this drive is mounted, after mounting it read-only if it wasn't; null if that failed. */
+    static Path mount(String device) throws InterruptedException {
+        Path root = mountPoint(device);
+        if (root != null) return root;
+        command("udisksctl", "mount", "--no-user-interaction", "-b", device, "-o", "ro");
+        return mountPoint(device);                  // also when a desktop was faster
+    }
+
+    private static Path mountPoint(String device) throws InterruptedException {
+        for (Drive drive : linuxOpticalDevices()) if (device.equals(drive.device()) && drive.root() != null) return drive.root();
+        return null;
     }
 
     private static List<Drive> linuxOpticalDevices() throws InterruptedException {

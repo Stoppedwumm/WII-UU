@@ -270,7 +270,8 @@ the volume inside the player. Other games and plugins use the system volume. A p
 ## DVD Reader
 
 Enable **DVD Reader** in **Settings → System → Plugin store**, insert a disc, and open
-**DVD Reader** from the bottom bar. A standalone DVD-Video disc plays in VLC or mpv.
+**DVD Reader** from the bottom bar. On Linux, WII-UU mounts the disc by itself when you put it in
+(this needs `udisks2`); Windows and macOS already do. A standalone DVD-Video disc plays in VLC or mpv.
 A mounted PlayStation 2 disc launches directly in PCSX2 on Windows or Linux.
 
 A data DVD can contain video files or a `ROMs` folder. Pick a game from the plugin to

@@ -7,7 +7,7 @@ getent passwd "$admin" >/dev/null && {
   exit 1
 }
 # The outer SSH command has already authenticated sudo and refreshed apt metadata.
-apt-get install -y default-jre network-manager xterm ffmpeg x11-utils python3 pulseaudio-utils kmod udev
+apt-get install -y default-jre network-manager xterm ffmpeg x11-utils python3 pulseaudio-utils kmod udev udisks2
 java_major() {
   java -version 2>&1 | awk -F'"' '/version/ {split($2, parts, "."); print parts[1] == 1 ? parts[2] : parts[1]}'
 }

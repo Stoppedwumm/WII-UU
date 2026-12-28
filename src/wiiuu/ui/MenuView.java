@@ -1480,6 +1480,21 @@ public final class MenuView extends JComponent implements InputRouter.MenuAction
     }
 
 
+    /** A disc was put in and mounted at {@code root} (null: it couldn't be). */
+    public void discInserted(java.nio.file.Path root) {
+        if (root == null) {
+            showToast("Couldn't open the disc. Make sure udisks2 is installed, then put it in again.", 6000);
+            return;
+        }
+        if (dvdReader != null) {
+            dvdReader.discInserted();
+            return;
+        }
+        boolean on = wiiuu.core.PluginStore.active(config).stream().anyMatch(wiiuu.core.PluginStore.Entry::discPlugin);
+        String name = root.getFileName() == null ? "" : ": " + root.getFileName();
+        showToast("Disc ready" + name + (on ? " - open DVD Reader" : " - turn on DVD Reader in Settings (F1) > System > Plugin store"), 6000);
+    }
+
     /** Shows the settings on the TV (F1, the dock's Settings, or Main). */
     public void openSettings(SettingsScreen.Services services) {
         openSettings(services, false, null);

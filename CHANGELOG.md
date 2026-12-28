@@ -7,6 +7,7 @@ in Settings > General > What's new, and before installing an update.
 - Claude is back: a new opening plays once for each user after you install 3.0.0 or update to it. Any button skips it. Reset it in Settings > Developer to see it again.
 - Give the user picker, DVD Reader, plugin apps, Xbox Cloud Gaming and the Wi-Fi picker the menu's own look, in every theme.
 - Fix labels overlapping in the dock with many apps, and in the Xbox game list.
+- Linux: discs are mounted by themselves when you put them in while WII-UU runs. A disc put in during a game waits until the game ends.
 - Give CrossMatcha its matcha background, a new icon and a clearer game list.
 
 ## 2.2.6 (2026-12-19)
